@@ -15,8 +15,13 @@ RUN pip install --default-timeout=1000 --no-cache-dir -r requirements.txt
 # Copy application code
 COPY . .
 
-# Expose port
-EXPOSE 8000
+# Set up non-root user (Required by Hugging Face Spaces)
+RUN useradd -m -u 1000 user
+RUN chown -R user:user /app
+USER user
+
+# Expose Hugging Face default port
+EXPOSE 7860
 
 # Start server
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]
