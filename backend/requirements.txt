@@ -1,3 +1,4 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
 absl-py==2.3.1
 aiohappyeyeballs==2.6.1
 aiohttp==3.13.2
@@ -54,7 +55,6 @@ imageio-ffmpeg==0.6.0
 Jinja2==3.1.6
 jiter==0.13.0
 joblib==1.5.3
-keras==3.11.3
 kiwisolver==1.4.9
 libclang==18.1.1
 Markdown==3.9
@@ -70,7 +70,7 @@ namex==0.1.0
 networkx==3.6.1
 numpy==2.2.6
 openai==2.29.0
-opencv-python==4.12.0.88
+opencv-python-headless==4.12.0.88
 opt_einsum==3.4.0
 optree==0.17.0
 packaging==25.0
@@ -114,9 +114,6 @@ SQLAlchemy==2.0.43
 starlette==0.50.0
 sympy==1.14.0
 tenacity==9.1.4
-tensorboard==2.20.0
-tensorboard-data-server==0.7.2
-tensorflow==2.20.0
 termcolor==3.1.0
 threadpoolctl==3.6.0
 tls-sig-api-v2==1.1
