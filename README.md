@@ -1,19 +1,20 @@
 <div align="center">
   <img src="assets/images/logo_v2.png" width="200" alt="SafeCity AI Logo">
   <br />
-  
+
 # 🏙️ SafeCity AI
 
-**Intelligent Real-Time Vision for Safer Communities**
+**Enterprise Video Intelligence and Industrial Safety Automation Platform**  
+*Turn existing cameras into intelligent safety systems.*
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/release/python-3100/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React-18.0+-61DAFB.svg?logo=react&logoColor=black)](https://reactjs.org/)
-[![YOLOv8](https://img.shields.io/badge/YOLO-Ultralytics-FF9900.svg?logo=ultralytics&logoColor=white)](https://github.com/ultralytics/ultralytics)
-[![OpenCV](https://img.shields.io/badge/OpenCV-4.8.0-5C3EE8.svg?logo=opencv&logoColor=white)](https://opencv.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.136+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-18.3-61DAFB.svg?logo=react&logoColor=black)](https://reactjs.org/)
+[![NVIDIA Nemotron](https://img.shields.io/badge/AI-NVIDIA%20Nemotron-76B900.svg?logo=nvidia&logoColor=white)](https://build.nvidia.com/)
+[![OpenCV](https://img.shields.io/badge/OpenCV-4.12-5C3EE8.svg?logo=opencv&logoColor=white)](https://opencv.org/)
+[![Security](https://img.shields.io/badge/Security-Zero--Trust%20%2B%20DLP-0ea5e9.svg)](SECURITY.md)
 
-*SafeCity AI is an enterprise-grade, real-time surveillance processing engine designed to autonomously detect violence, anomalies, and critical incidents using state-of-the-art Computer Vision and deep learning architectures.*
+*SafeCity AI is a multi-tenant B2B video intelligence and industrial safety platform combining real-time computer vision (`YOLOv8` / `ONNX Runtime` + `DeepSORT`), no-code spatial safety rules, asynchronous `NVIDIA Nemotron` multimodal triage, tenant-isolated `Endee` RAG search, hybrid Edge AI Gateways, and zero-trust DLP & confidentiality enforcement.*
 
 </div>
 
@@ -23,130 +24,127 @@
 
 ## 📑 Table of Contents
 
-1. [Problem Statement](#-problem-statement)
-2. [Solution Overview](#-solution-overview)
-3. [Key Features](#-key-features)
-4. [System Architecture](#-system-architecture)
+1. [Product Overview](#-product-overview)
+2. [Enterprise Capabilities](#-enterprise-capabilities)
+3. [System Architecture](#-system-architecture)
+4. [Modular CV Detection Truth Table](#-modular-cv-detection-truth-table)
 5. [Project Structure](#-project-structure)
 6. [Technology Stack](#-technology-stack)
-7. [Installation Guide](#-installation-guide)
+7. [Installation & Quick Start](#-installation--quick-start)
 8. [Environment Configuration](#-environment-configuration)
-9. [Usage Guide](#-usage-guide)
-10. [API Documentation](#-api-documentation)
-11. [AI/ML Section](#-aiml-pipeline)
-12. [Performance Benchmarks](#-performance-benchmarks)
-13. [Security Considerations](#-security-considerations)
-14. [Scalability Strategy](#-scalability-strategy)
-15. [CI/CD Pipeline](#-cicd-pipeline)
-16. [Monitoring & Logging](#-monitoring--logging)
-17. [Testing](#-testing)
-18. [Deployment](#-deployment)
-19. [Roadmap](#-roadmap)
-20. [Contributing Guidelines](#-contributing-guidelines)
-21. [Business Impact](#-business-impact)
-22. [License & Acknowledgements](#-license--acknowledgements)
-23. [Author](#-author)
+9. [4-Camera Industrial Pilot Demo](#-4-camera-industrial-pilot-demo)
+10. [API Highlights](#-api-highlights)
+11. [Measured Benchmarks](#-measured-benchmarks)
+12. [Zero-Trust Security, DLP & Privacy](#-zero-trust-security-dlp--privacy)
+13. [Testing & Migrations](#-testing--migrations)
+14. [Deployment Topologies](#-deployment-topologies)
+15. [Documentation Index](#-documentation-index)
+16. [Commercial Licensing Notes](#-commercial-licensing-notes)
+17. [Author](#-author)
 
 ---
 
-## 🚨 Problem Statement
+## 💡 Product Overview
 
-Modern cities deploy thousands of CCTV cameras, generating terabytes of video data every hour. However, **less than 1% of this footage is ever watched live**. Human operators experience severe fatigue when monitoring multiple feeds, leading to critical incidents—such as violence, accidents, or fires—going unnoticed until it is too late.
+Manufacturing facilities, warehouses, logistics hubs, and commercial properties rely on thousands of passive CCTV streams where safety anomalies go undetected until after an incident.
 
-The industry suffers from:
-* **Reactive, not proactive** security protocols.
-* High operational costs for 24/7 human monitoring.
-* Latency in emergency response due to delayed detection.
-
----
-
-## 💡 Solution Overview
-
-**SafeCity AI** flips the paradigm from passive recording to active intelligence. By applying lightweight, high-speed neural networks (YOLO) directly to camera streams, the system acts as an autonomous, tireless sentinel.
-
-* **Instant Detection:** Triggers alerts in under 150ms of an incident occurring.
-* **Smart Filtering:** Utilizes advanced kinematic event engines to differentiate between normal crowds and violent interactions, drastically reducing false positives.
-* **Evidence Capture:** Automatically buffers and exports high-quality H.264 video clips (5-10 seconds) containing the exact moment of the anomaly.
+**SafeCity AI** turns existing RTSP/ONVIF/IP cameras or edge video streams into an auditable industrial safety automation platform:
+* **Non-Blocking Edge & Cloud Vision:** Real-time detection (`YOLOv8` or AGPL-free `DETECTOR_BACKEND=onnx`) decoupled from VLM calls via a bounded async queue (`0.389 ms` enqueue latency).
+* **Mandatory Human-in-the-Loop Governance:** AI outputs are framed strictly as qualitative assistance with explicit uncertainty notes (`is_calibrated_probability: false`, `human_review_required: true`) — never autonomous emergency dispatch.
+* **Privacy-First AI Gateway:** Automatic face/head/plate redaction (`PrivacyRedactor`), fail-closed Data Loss Prevention (`DLP`), HTTPS egress allowlists, and customer-selectable AI modes (`local_only`, `privacy_redacted_cloud`, `enterprise_private_inference`).
 
 ---
 
-## ✨ Key Features
+## ✨ Enterprise Capabilities
 
-| Feature | Description | Status |
-| ------- | ----------- | ------ |
-| **Real-Time AI Processing** | Processes live RTSP/Webcam feeds via OpenCV & YOLOv8 at 30+ FPS. | 🟢 Active |
-| **Behavioral Event Engine** | Mathematical kinematic analysis to detect sustained violence/fights. | 🟢 Active |
-| **Weapon & Threat Detection** | Natively detects weapons (knives) and suspicious unattended objects. | 🟢 Active |
-| **WebSocket Alerts** | Pushes bi-directional alerts to the React dashboard with sub-second latency. | 🟢 Active |
-| **Auto-Clipping** | Maintains a rolling buffer to save 5s `.mp4` evidence clips dynamically. | 🟢 Active |
-| **Multi-Camera Grid** | Frontend supports up to 16 simultaneous stream visualizations. | 🟢 Active |
-| **SMS/Twilio Integration** | Dispatches high-priority SMS alerts for critical incidents via Twilio. | 🟢 Active |
+| Capability | Description | Status |
+| :--- | :--- | :--- |
+| **Multi-Tenant SaaS & 7-Role RBAC** | `Platform → Organization → Site → Camera → Rule → Incident` hierarchy with TOTP MFA & centralized permission matrix. | 🟢 Active |
+| **Multi-Camera Isolation** | Isolated `CameraWorker` threads supporting RTSP, ONVIF, IP, NVR, USB, Upload, and Authorized Demo (`demo://`) streams with Fernet-encrypted credentials & SSRF guards. | 🟢 Active |
+| **No-Code Spatial Rule Builder** | Interactive polygon zones, line-crossing boundaries, camera homography calibration, shift schedules, versioning, and dry-run testing. | 🟢 Active |
+| **NVIDIA Nemotron Multimodal & RAG** | Verified `nvidia/nemotron-3.5-super-vl-120b-a12b` integration via `AsyncOpenAI` with circuit breakers, structured observability, and Endee hybrid citations. | 🟢 Active |
+| **Incident Lifecycle & Exports** | `Pending Review → Confirmed → Assigned → In Progress → Resolved → Archived`, comments, false-positive feedback dataset, PDF dossiers, & CSV export. | 🟢 Active |
+| **Edge AI Gateway & Offline Spool** | Hardware auto-detection + local SQLite buffer with idempotent cloud sync (`POST /api/edge/sync`). | 🟢 Active |
+| **Security Ops & Platform Admin** | Live `/api/system/ai-status`, `/api/security/overview`, emergency external AI kill switch, and cross-tenant `/api/admin/*` management. | 🟢 Active |
 
 ---
 
 ## 🏗️ System Architecture
 
-SafeCity AI utilizes a decoupled Client-Server architecture. The backend acts as a highly concurrent ingestion and inference engine, while the frontend provides a rich, socket-driven dashboard.
-
 ```mermaid
 graph TD
-    subgraph Edge["Edge / Camera"]
-        Cam1[IP Camera / RTSP]
-        Cam2[Live Webcam]
-        Upload[Offline Video Upload]
+    subgraph Edge["Cameras & Edge Sites"]
+        Cam1["RTSP / ONVIF / IP / Demo"]
+        GW["Edge AI Gateway (Offline Spool + Sync)"]
     end
 
-    subgraph Backend["Backend Engine (FastAPI)"]
-        Ingest[Stream Ingestion]
-        AI[YOLO Inference + ByteTrack]
-        Event[Behavioral Event Engine]
-        DB[(SQLite / PostgreSQL)]
-        WS[WebSocket Manager]
+    subgraph CV["Non-Blocking Vision Pipeline"]
+        Det["YOLO / ONNX Runtime + DeepSORT"]
+        Plugins["Modular Plugins & Spatial Rules"]
+        Queue["Bounded Async Incident Queue (<1ms enqueue)"]
     end
 
-    subgraph Frontend["Frontend (React + Vite)"]
-        Dash[Command Dashboard]
-        Alerts[Alert Center]
+    subgraph Security["Zero-Trust AI & Data Protection"]
+        Redactor["PrivacyRedactor (Face/Head/Plate Blur + EXIF Strip)"]
+        DLP["DLP Engine + HTTPS Egress Allowlist"]
+        NIM["NVIDIA NIM (Nemotron 3.5 Super VL)"]
     end
 
-    Cam1 --> Ingest
-    Cam2 --> Ingest
-    Upload --> Ingest
+    subgraph Data["Tenant-Isolated Persistence & UI"]
+        DB["PostgreSQL / SQLite (Alembic Migrations)"]
+        Vec["Endee Hybrid Vector Store"]
+        WS["Authenticated Tenant WebSockets"]
+        UI["React 18 Enterprise Dashboard"]
+    end
 
-    Ingest --> AI
-    AI --> Event
-    Event --> DB
-    Event --> WS
-    
-    WS -- Real-Time JSON --> Dash
-    DB -- HTTP GET --> Alerts
+    Cam1 --> Det --> Plugins --> Queue
+    GW -->|HMAC / Scoped API Key| DB
+    Queue --> Redactor --> DLP --> NIM
+    NIM --> DB
+    DB --> Vec
+    DB --> WS --> UI
 ```
+
+---
+
+## 🎯 Modular CV Detection Truth Table
+
+All 24 detection plugins are transparently categorized in `GET /api/detection/plugins` (`backend/app/inference/plugins/`):
+
+| Status Label | Capabilities Included | Model / Requirement Notes |
+| :--- | :--- | :--- |
+| **`active`** | `restricted_zone`, `blocked_exit`, `unauthorized_zone`, `line_crossing`, `unattended_object`, `crowd_density`, `occupancy_monitoring`, `violence_detection`, `weapon_detection` (`knife`/`scissors` COCO proxy), plus 7 operational counters (`vehicle_counting`, `people_counting`, `queue_length`, `parking_occupancy`, `loading_bay_activity`, `zone_utilization`, `traffic_flow`) | Powered by COCO detections (`YOLODetector.infer_full()` / `OnnxObjectDetector`) + `DeepSORT` + deterministic geometry/persistence rules. |
+| **`experimental`** | `worker_fall`, `forklift_proximity`, `unsafe_vehicle`, `accident_detection` | Heuristic geometry/velocity + COCO vehicle/person proxies; domain-specific precision weights recommended before SLA commitments. |
+| **`unavailable`** | `ppe_helmet`, `ppe_vest`, `ppe_compliance`, `smoke_fire` | Disabled by default — standard COCO `yolov8n.pt` lacks helmet/vest/fire classes (`docs/KNOWN_LIMITATIONS.md`). |
 
 ---
 
 ## 📁 Project Structure
 
-```bash
+```text
 SafeCity-AI/
-│
-├── backend/                  # Python FastAPI Engine
+├── backend/
+│   ├── alembic/                    # Schema migrations (baseline + observability + security)
 │   ├── app/
-│   │   ├── inference/        # YOLO Models & Tracking logic
-│   │   ├── routes/           # REST API endpoints & WebSockets
-│   │   └── utils/            # DB, Socket Manager, Clip Saver
-│   ├── events/               # Auto-saved incident MP4 clips & snapshots
-│   └── requirements.txt      # Python dependencies
-│
-├── frontend/                 # React UI
-│   ├── src/
-│   │   ├── components/       # Reusable UI (Alerts, Camera Grid)
-│   │   ├── hooks/            # API and WebSocket bindings
-│   │   ├── pages/            # Dashboard, Analytics, Live Feeds
-│   │   └── store/            # Zustand global state
-│   ├── package.json          # NPM dependencies
-│   └── tailwind.config.js    # UI Styling
-│
-└── start.bat                 # Windows Dev Execution Script
+│   │   ├── config/                 # Settings & AI data protection policies
+│   │   ├── edge_gateway/           # Hardware probe, offline spool, edge sync agent
+│   │   ├── inference/              # YOLO / ONNX detectors, DeepSORT, EventEngine & 24 plugins
+│   │   ├── routes/                 # Auth/MFA, Orgs, Cameras, Rules, Incidents, Ask, Edge, Admin, Security Ops
+│   │   ├── services/               # ProviderRouter, NvidiaProvider, DLP, Egress, Orchestrator, Endee RAG
+│   │   └── utils/                  # Auth, RBAC permissions matrix, Alembic-backed SQLAlchemy DB, exporters
+│   ├── benchmarks/                 # Multi-camera & pipeline benchmarking suite
+│   ├── tests/                      # 58 automated tests (Phases 1-9 security, tenant isolation, observability)
+│   ├── alembic.ini
+│   └── requirements.txt
+├── frontend/
+│   ├── src/pages/                  # Dashboard, LiveFeeds, Cameras, Rules, Alerts, Search, Admin, SecurityOps, System
+│   └── vite.config.ts              # Production bundle with sourcemap: false
+├── docs/                           # 25+ Architecture, Security, Performance, Licensing & Pilot Audit docs
+├── monitoring/                     # Grafana dashboard JSON template & Prometheus /metrics integration
+├── .dockerignore
+├── .env.example
+├── docker-compose.yml
+└── SECURITY.md
 ```
 
 ---
@@ -154,244 +152,163 @@ SafeCity-AI/
 ## 🛠️ Technology Stack
 
 | Layer | Technology |
-| ----- | ---------- |
-| **Frontend** | React 18, TypeScript, Tailwind CSS, Zustand, Framer Motion, Vite |
-| **Backend** | Python 3.10, FastAPI, Uvicorn, SQLAlchemy |
-| **AI/ML & Vision** | Ultralytics YOLOv8, OpenCV, DeepSORT, NumPy |
-| **Multimodal & RAG** | NVIDIA Nemotron (`nvidia/nemotron-3.5-super-vl-120b-a12b` via `AsyncOpenAI`), Endee Vector DB, `all-MiniLM-L6-v2`, optional Gemini / OpenAI fallback |
-| **Real-Time** | WebSockets, MJPEG Streaming |
-| **Database & Queue** | PostgreSQL (Prod) / SQLite (Dev), Bounded Async Queue (optional Celery + Redis) |
-| **DevOps** | Docker, Docker Compose, Nginx |
+| :--- | :--- |
+| **Frontend** | React 18, TypeScript, Tailwind CSS, Zustand, Recharts, Vite (no production source maps) |
+| **Backend** | Python 3.10+ / 3.13, FastAPI, Uvicorn, SQLAlchemy, Alembic |
+| **Computer Vision** | OpenCV, ONNX Runtime (`MIT`) / Ultralytics YOLOv8 (`AGPL-3.0` default), DeepSORT |
+| **Multimodal & RAG** | NVIDIA Nemotron (`nvidia/nemotron-3.5-super-vl-120b-a12b`), `all-MiniLM-L6-v2` (offline deterministic fallback supported), Endee SQL-backed Vector DB |
+| **Security & Hardening** | bcrypt, HS256 JWT + SHA-256 Refresh Rotation, RFC 6238 TOTP MFA, Fernet Encryption, DLP Engine, HTTPS Egress Allowlist |
+| **Observability** | Structured JSON AI Telemetry (`safecity.ai_observability`), Prometheus `/metrics`, Grafana Dashboard |
 
 ---
 
-## 🚀 Installation Guide
+## 🚀 Installation & Quick Start
 
-### Prerequisites
-* Python 3.10+
-* Node.js 18+
-* (Optional) NVIDIA GPU with CUDA for accelerated ML inference.
-
-### 1. Clone Repository
+### 1. Clone & Configure Environment
 ```bash
 git clone https://github.com/vikassaini77/SafeCity-AI.git
 cd SafeCity-AI
+cp .env.example .env
 ```
 
 ### 2. Backend Setup
 ```bash
 cd backend
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+# Windows: venv\Scripts\activate | Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
+python -m alembic upgrade head
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
 ```
 
 ### 3. Frontend Setup
 ```bash
 cd ../frontend
 npm install
+npm run dev
 ```
 
-### 4. Run Development Server
-For Windows users, simply run the included batch file from the root:
-```cmd
-.\start.bat
-```
-*(This starts both the FastAPI backend on port 8000 and the Vite frontend on port 5173).*
+*(Note: If port `8000` is free, run Uvicorn on `8000` and configure `VITE_API_URL` / `VITE_WS_URL` accordingly.)*
 
 ---
 
 ## ⚙️ Environment Configuration
 
-Copy [`.env.example`](.env.example) to `.env` in the project root (or `backend/.env`) and set your keys:
+Key flags in [`.env.example`](.env.example):
 
 ```env
+APP_ENV=development
+DETECTOR_BACKEND=onnx                  # Set 'onnx' + ONNX_MODEL_PATH for AGPL-free commercial deployment
 AI_PRIMARY_PROVIDER=nvidia
 NVIDIA_API_KEY=your_nvidia_api_key_here
 NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
 NVIDIA_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
 
-# Optional fallback (disabled unless BOTH flags are true)
+# Strict Confidentiality & Fallback Governance
+AI_PROCESSING_MODE=privacy_redacted_cloud   # local_only | privacy_redacted_cloud | enterprise_private_inference
+AI_EXTERNAL_KILL_SWITCH=false
 ALLOW_PROVIDER_FALLBACK=false
 FALLBACK_AUTHORIZED=false
-FALLBACK_PROVIDERS=openai,gemini
-
-# Privacy & Retention
 PRIVACY_REDACTION_ENABLED=true
 EXTERNAL_VLM_AUTHORIZED=true
-RAW_RETENTION_HOURS=168
-INCIDENT_RETENTION_DAYS=90
+EMBEDDING_ALLOW_DOWNLOAD=false
 ```
 
 ---
 
-## 💻 Usage Guide
+## 🏭 4-Camera Industrial Pilot Demo
 
-1. **Dashboard Access:** Open `http://localhost:5173`.
-2. **Forensic Analysis:** Navigate to the Dashboard tab, upload an existing `.mp4` CCTV footage file. The AI will process it and dump events into the Alert Center.
-   
-   ![Forensic Analysis](assets/images/forensic_v2.png)
+SafeCity AI includes an **Authorized Demonstration Mode** (`demo://`) that requires zero customer CCTV hardware:
 
-3. **Live AI Webcam:** Navigate to "Live Feeds" and click "Start Live Webcam". The AI will hijack your local webcam, draw bounding boxes, and instantly trigger a `VIOLENCE` alert if physical struggle is simulated in front of the camera.
+```http
+POST /api/cameras/pilot-demo
+Authorization: Bearer <access_token>
+Content-Type: application/json
 
----
-
-## 🔌 API Documentation
-
-| Endpoint | Method | Description | Payload |
-| -------- | ------ | ----------- | ------- |
-| `/api/list` | `GET` | Fetches historical events enriched with AI intelligence & review status. | None |
-| `/api/intelligence/list` | `GET` | Lists structured AI incident intelligence records, queue stats, and provider status. | None |
-| `/api/intelligence/providers` | `GET` | Non-secret provider configuration, fallback authorization, and queue metrics. | None |
-| `/api/intelligence/{id}/review` | `POST` | Submits human operator triage (`confirmed`, `escalated`, `false_positive`). | `HumanReviewRequest` |
-| `/api/intelligence/events/{id}/analyze` | `POST` | Runs privacy-redacted Nemotron VLM analysis on a stored event snapshot. | Optional `preferred_provider` |
-| `/api/intelligence/privacy/purge` | `POST` | Enforces media & intelligence retention cleanup. | None |
-| `/ask` | `POST` | Hardened RAG endpoint (Endee + `all-MiniLM-L6-v2` + Nemotron) with citations & untrusted-data isolation. | `QueryRequest` |
-| `/ask/vision` | `POST` | Privacy-redacted multimodal image analysis via Nemotron VLM. | `multipart/form-data` |
-| `/analyze-upload` | `POST` | Uploads a video file for batch AI processing. | `multipart/form-data` |
-| `/stream/live/start` | `POST` | Initializes background RTSP/Webcam thread. | None |
-| `/stream/live/stop` | `POST` | Terminates live streaming thread. | None |
-| `/stream/live/feed` | `GET` | Yields MJPEG frames for UI rendering. | None |
-| `/ws` | `WS` | Real-time WebSocket for `NEW_ALERT` and `INCIDENT_INTELLIGENCE` updates. | None |
-
----
-
-## 🧠 AI/ML Pipeline
-
-1. **Inference (YOLOv8):** Frames are extracted via OpenCV and passed through an optimized YOLOv8 neural network to detect human bounding boxes (`class_id: 0`).
-2. **Tracking (ByteTrack):** Detections are linked across frames using IOU and Kalman filtering to maintain persistent `track_id`s.
-3. **Event Engine:** The system calculates inter-bounding-box distances and instantaneous velocities (`prev_centers`). If two tracks are extremely close (`dist < 120px`) and moving erratically (`speed > 8px/frame`) for a sustained duration (5+ frames), a **VIOLENCE** anomaly is flagged.
-
----
-
-## 📊 Performance Benchmarks
-
-*(Tested on NVIDIA RTX 3060 Mobile / Intel i7)*
-
-| Metric | Value |
-| ------ | ----- |
-| **Inference Latency** | ~12ms per frame |
-| **Throughput (FPS)** | 45-60 FPS (depending on crowd density) |
-| **Precision (Violence)**| 92.4% |
-| **False Positive Rate** | < 3% |
-| **RAM Usage** | ~1.2 GB |
-| **VRAM Usage** | ~800 MB |
-
----
-
-## 🛡️ Security & Privacy Safeguards
-
-* **Face & License Plate Redaction:** Representative frames are blurred (`PrivacyRedactor`) and re-encoded to strip metadata before external VLM calls or intelligence persistence.
-* **Prompt-Injection Isolation:** `/ask` wraps Endee vector results and DB events in `<untrusted_context>` delimiters with explicit untrusted-data instructions and reference citations (`[INC-*]`, `[EVT-*]`).
-* **Authorized Provider Fallback & Degraded Mode:** Fallback to Gemini/OpenAI occurs only when both `ALLOW_PROVIDER_FALLBACK=true` and `FALLBACK_AUTHORIZED=true`. When external AI APIs are unavailable, detection, DB logging, WebSockets, and human review remain operational.
-* **Retention Controls:** Configurable `RAW_RETENTION_HOURS` and `INCIDENT_RETENTION_DAYS` enforced on startup and via `POST /api/intelligence/privacy/purge`.
-
----
-
-## 📈 Scalability Strategy
-
-For large-scale city deployments:
-1. **Horizontal Scaling:** FastAPI worker nodes can be deployed across a Kubernetes cluster.
-2. **Message Queuing:** Video frame ingestion can be decoupled using **Apache Kafka** or **Redis Streams**.
-3. **GPU Slicing:** NVIDIA MIG (Multi-Instance GPU) can be utilized to run multiple YOLO instances concurrently on a single A100/H100 tensor core GPU.
-
----
-
-## 🔄 CI/CD Pipeline
-
-```mermaid
-graph LR
-    Commit[Git Push] --> Lint[ESLint & Flake8]
-    Lint --> Test[PyTest & Jest]
-    Test --> Build[Docker Build]
-    Build --> Deploy[AWS ECS / Kubernetes]
+{ "site_name": "Warehouse Alpha (Pilot)", "auto_start": true }
 ```
 
----
-
-## 📈 Monitoring & Logging
-
-* Fast API standard logging mapped to rotating file handlers.
-* Future roadmap includes integration with **Prometheus** for API latency metrics and **Grafana** for inference FPS drops.
+This idempotently provisions 4 synthetic camera feeds (`Forklift Bay`, `Loading Dock`, `Emergency Exit A`, `Perimeter Gate`) and 4 starter industrial rules. Follow [`docs/CUSTOMER_PILOT_GUIDE.md`](docs/CUSTOMER_PILOT_GUIDE.md) for walkthrough steps.
 
 ---
 
-## 🧪 Testing & Benchmarking
+## 🔌 API Highlights
 
-To run the backend test suite (unit, async provider mocks, malformed JSON, timeout/backoff, rate limits, privacy redaction, RAG isolation, and CV regression):
+| Endpoint | Method | Role Scope | Purpose |
+| :--- | :--- | :--- | :--- |
+| `/api/auth/*` & `/api/auth/mfa/*` | `POST` | Public / Auth | Registration, email verify, login with TOTP MFA, refresh rotation, logout |
+| `/api/cameras` & `/api/cameras/pilot-demo` | `GET`/`POST` | Member / Admin+ | Multi-camera onboarding, health telemetry, encrypted credentials, 4-cam pilot bootstrap |
+| `/api/rules` & `/api/rules/{id}/test` | `GET`/`POST` | Safety Mgr+ | Spatial polygon/line rules, schedules, dry-run validation |
+| `/api/incidents` & `/api/incidents/{id}/export/pdf` | `GET`/`PATCH` | Operator+ | Full incident lifecycle workflow, CSV & PDF dossier export |
+| `/ask`, `/ask/vision`, `/api/search/hybrid` | `POST` | Analyst+ | Tenant-isolated RAG with Endee + SQL filters & `[INC-*]`/`[EVT-*]` citations |
+| `/api/orchestrator/*` | `GET`/`POST` | Analyst+ | Deterministic workflow orchestration & schema-validated tenant tool calling |
+| `/api/system/ai-status` | `GET` | Org/Platform Admin | Live NVIDIA provider status, latency, token/success metrics, and circuit breaker state |
+| `/api/security/*` | `GET`/`POST` | Org/Platform Admin | DLP violations, blocked egress/cross-tenant feed, AI mode & emergency kill switch |
+| `/api/admin/*` | `GET`/`PATCH` | Platform Super Admin | Cross-tenant customer subscriptions, edge gateway fleet, and model availability |
+
+---
+
+## 📊 Measured Benchmarks
+
+Directly measured on host **`NVIDIA GeForce GTX 1650` (4096 MiB VRAM)** using `YOLOv8n` + `DeepSORT` + 24 plugins (`640x480` synthetic frames, `docs/PERFORMANCE_BENCHMARKS.md`):
+
+| Streams | Nemotron VLM | Measured FPS / Cam | Aggregate FPS | P50 Latency | P95 Latency | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **1 Camera** | Disabled | `29.10` | `29.10` | `19.89 ms` | `28.06 ms` | Single-stream max `49.3 FPS` |
+| **2 Cameras** | Disabled | `23.82` | `47.64` | `34.95 ms` | `47.34 ms` | `0` dropped frames |
+| **4 Cameras** | Disabled | **`10.47`** | `41.86` | `69.96 ms` | `82.94 ms` | Meets 10 FPS industrial pilot target |
+| **4 Cameras** | **Live Enabled** | **`6.18`** | `24.73` | `105.58 ms` | `237.60 ms` | Async enqueue `0.389 ms`; NIM VLM `~2.93–3.10 s` |
+| **8 Cameras** | Disabled | `3.18` | `25.45` | `147.54 ms` | `331.32 ms` | Thread/ReID contention slows FPS |
+| **16 Cameras** | Disabled | `0.00` *(stalled)* | `0.00` | — | — | Per-camera DeepSORT MobileNetV2 embedder contention |
+
+*NVIDIA Live Text Check:* `1150.42–1605.15 ms` (`88–93` tokens, `HTTP 200`); *NVIDIA Live Multimodal Check:* `2102.99–3100.28 ms` (`553–886` tokens, `HTTP 200`).
+
+---
+
+## 🛡️ Zero-Trust Security, DLP & Privacy
+
+- **Automated DLP & Egress Control:** Blocks synthetic/live API keys (`nvapi-`, `sk-`, `AIza`, `gsk_`), private keys, JWTs, passwords, and unapproved domains (`egress.py`, `dlp.py`) across AI prompts and webhook notifications.
+- **No Sensitive Browser Leaks:** Vite builds set `sourcemap: false` (`0` `.map` files in `dist/`); FastAPI disables Swagger `/docs` in `APP_ENV=production` and sets `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`.
+- **Signed Evidence Media:** Static `/events` serving removed; evidence assets require short-lived HMAC-signed `/api/media/*` tokens scoped to tenant ownership.
+
+---
+
+## 🧪 Testing & Migrations
+
 ```bash
-pytest backend/tests/ -v
-```
-To run the detection throughput & incident intelligence benchmark:
-```bash
-python backend/benchmarks/benchmark_pipeline.py --frames 300
-```
-To test the frontend build and TypeScript types:
-```bash
+# Run full 58-test backend security, tenant-isolation, observability, and functional suite
+cd backend && python -m pytest tests/ -v
+
+# Verify Alembic database migrations
+cd backend && python -m alembic upgrade head
+
+# Verify TypeScript compilation and zero-sourcemap production frontend bundle
 cd frontend && npm run typecheck && npm run build
 ```
 
 ---
 
-## ☁️ Deployment
+## ☁️ Deployment Topologies
 
-SafeCity AI is fully containerized using Docker Compose for production deployments.
-
-### Docker Execution
-To run the full stack (Frontend on port 3000, Backend on port 8000, and PostgreSQL on port 5432):
-```bash
-docker-compose up --build -d
-```
-To include optional Redis + Celery background workers:
-```bash
-docker-compose --profile celery up --build -d
-```
-Stop the containers:
-```bash
-docker-compose down
-```
+- **Cloud / Staging:** `docker-compose up --build -d` (FastAPI backend, React/Nginx frontend, PostgreSQL; optional `--profile celery` for Redis + Celery workers).
+- **Hybrid Edge (Recommended for Industrial Plants):** Run `python -m app.edge_gateway.agent` onsite near RTSP cameras so heavy video inference stays on customer hardware while syncing redacted metadata to the SaaS control plane.
+- **Air-Gapped / Strict Privacy:** Set `AI_PROCESSING_MODE=local_only` to disable all external AI calls cleanly while preserving local CV detection.
 
 ---
 
-## 🗺️ Roadmap
+## 📚 Documentation Index
 
-| Version | Features |
-| ------- | -------- |
-| **v1.0** | YOLOv8 Human Tracking, Violence Event Engine, MJPEG Streaming (✅ Complete) |
-| **v1.5** | Fire/Smoke Detection, Weapon Detection (✅ Complete) |
-| **v2.0 (Current)** | PostgreSQL Migration, Docker Compose, JWT User Auth (✅ Complete) |
-| **v3.0** | Edge deployment on NVIDIA Jetson Nanos |
+- **Production Readiness & Benchmarks:** [PRODUCTION_READINESS_AUDIT.md](docs/PRODUCTION_READINESS_AUDIT.md), [PERFORMANCE_BENCHMARKS.md](docs/PERFORMANCE_BENCHMARKS.md), [UNIT_ECONOMICS.md](docs/UNIT_ECONOMICS.md), [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
+- **NVIDIA Integration:** [NVIDIA_INTEGRATION_AUDIT.md](docs/NVIDIA_INTEGRATION_AUDIT.md)
+- **Security & Zero-Trust:** [SECURITY.md](SECURITY.md), [SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md), [THREAT_MODEL.md](docs/THREAT_MODEL.md), [ZERO_TRUST_ARCHITECTURE.md](docs/ZERO_TRUST_ARCHITECTURE.md), [DATA_CLASSIFICATION.md](docs/DATA_CLASSIFICATION.md), [DATA_LOSS_PREVENTION.md](docs/DATA_LOSS_PREVENTION.md), [SECURITY_RELEASE_CHECKLIST.md](docs/SECURITY_RELEASE_CHECKLIST.md)
+- **Operations & Onboarding:** [CUSTOMER_PILOT_GUIDE.md](docs/CUSTOMER_PILOT_GUIDE.md), [DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md), [SECURE_DEPLOYMENT.md](docs/SECURE_DEPLOYMENT.md), [INCIDENT_RESPONSE_PLAN.md](docs/INCIDENT_RESPONSE_PLAN.md)
 
 ---
 
-## 🤝 Contributing Guidelines
+## 📝 Commercial Licensing Notes
 
-We welcome contributions from the open-source community!
-1. Fork the Project.
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`).
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`).
-4. Push to the Branch (`git push origin feature/AmazingFeature`).
-5. Open a Pull Request.
-
----
-
-## 💼 Business Impact
-
-SafeCity AI provides immense enterprise value:
-* **Cost Reduction:** Reduces the need for massive human monitoring farms. 1 server can watch 50 cameras simultaneously.
-* **Rapid Response:** Triggers EMS/Police alerts instantly upon detecting physical altercations.
-* **Scalable Infrastructure:** Designed as a stateless backend capable of seamless cloud integration.
-* **Production Readiness:** Engineered with modern, maintainable stacks (React + Python + YOLO).
-
----
-
-## 📝 License & Acknowledgements
-
-Distributed under the MIT License. See `LICENSE` for more information.
-
-* [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics)
-* [FastAPI](https://fastapi.tiangolo.com/)
-* [React JS](https://reactjs.org/)
+- SafeCity AI application source code in this repository is governed by its repository terms alongside third-party open-source dependencies (`FastAPI`, `React`, `ONNX Runtime`, `Apache-2.0` `sentence-transformers`).
+- **Important Commercial Notice:** Default `DETECTOR_BACKEND=yolo` uses `ultralytics==8.3.240` (**AGPL-3.0**). Commercial SaaS deployments must switch `DETECTOR_BACKEND=onnx` with permissively licensed `.onnx` weights (or hold an Ultralytics commercial license) and migrate off `integrate.api.nvidia.com` free trial tier to dedicated/paid NVIDIA NIM endpoints. See [`docs/COMMERCIAL_LICENSES.md`](docs/COMMERCIAL_LICENSES.md).
 
 ---
 
@@ -402,8 +319,3 @@ Distributed under the MIT License. See `LICENSE` for more information.
 * 🌐 GitHub: [@vikassaini77](https://github.com/vikassaini77)
 * 💼 LinkedIn: [Vikas Saini](https://linkedin.com/in/vikassaini77)
 * 📧 Email: vikassaini77@gmail.com
-
----
-<div align="center">
-  <i>"Making the world a safer place, one frame at a time."</i>
-</div>
