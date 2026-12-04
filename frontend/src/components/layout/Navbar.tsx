@@ -11,6 +11,7 @@ import {
   Settings,
   ChevronDown,
   Menu,
+  Building2,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAppStore, useAuthStore } from '../../store';
@@ -18,7 +19,7 @@ import { Badge, LiveBadge } from '../ui';
 
 export function Navbar() {
   const { sidebarCollapsed, unreadAlerts, wsConnected, alerts } = useAppStore();
-  const { user, logout } = useAuthStore();
+  const { user, organization, organizations, activeOrgId, switchOrganization, logout } = useAuthStore();
   const navigate = useNavigate();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -69,6 +70,31 @@ export function Navbar() {
 
       {/* Right Section */}
       <div className="flex items-center gap-4">
+        {/* Organization Context Switcher */}
+        {organization && (
+          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-secondary-900/70 border border-gray-800 text-xs">
+            <Building2 className="w-3.5 h-3.5 text-primary-500" />
+            {organizations.length > 1 ? (
+              <select
+                value={activeOrgId || organization.id}
+                onChange={(e) => switchOrganization(e.target.value)}
+                className="bg-transparent text-gray-200 font-medium focus:outline-none cursor-pointer"
+                aria-label="Switch active organization"
+              >
+                {organizations.map((org) => (
+                  <option key={org.id} value={org.id} className="bg-secondary-900 text-white">
+                    {org.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <NavLink to="/dashboard/organization" className="text-gray-200 hover:text-primary-400 font-medium">
+                {organization.name}
+              </NavLink>
+            )}
+          </div>
+        )}
+
         {/* WebSocket Status */}
         <div className="flex items-center gap-2 text-sm">
           {wsConnected ? (
@@ -162,7 +188,7 @@ export function Navbar() {
               )}
             </div>
             <div className="hidden md:block text-left">
-              <p className="text-sm font-medium text-white">{user?.full_name || 'User'}</p>
+              <p className="text-sm font-medium text-white">{user?.name || user?.full_name || 'User'}</p>
               <p className="text-xs text-gray-500">{user?.role || 'operator'}</p>
             </div>
             <ChevronDown className="w-4 h-4 text-gray-500" />
@@ -183,6 +209,14 @@ export function Navbar() {
                 >
                   <User className="w-4 h-4" />
                   Profile
+                </NavLink>
+                <NavLink
+                  to="/dashboard/organization"
+                  onClick={() => setShowUserMenu(false)}
+                  className="flex items-center gap-2 px-4 py-2 text-sm text-gray-300 hover:bg-white/10 transition-colors"
+                >
+                  <Building2 className="w-4 h-4" />
+                  Workspace & Team
                 </NavLink>
                 <NavLink
                   to="/dashboard/settings"

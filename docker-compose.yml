@@ -20,6 +20,15 @@ services:
       - "8000:8000"
     environment:
       - DATABASE_URL=postgresql://safecity:safecity_password@postgres:5432/safecity
+      - AI_PRIMARY_PROVIDER=${AI_PRIMARY_PROVIDER:-nvidia}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - NVIDIA_BASE_URL=${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
+      - NVIDIA_MODEL=${NVIDIA_MODEL:-nvidia/nemotron-3.5-super-vl-120b-a12b}
+      - ALLOW_PROVIDER_FALLBACK=${ALLOW_PROVIDER_FALLBACK:-false}
+      - FALLBACK_AUTHORIZED=${FALLBACK_AUTHORIZED:-false}
+      - FALLBACK_PROVIDERS=${FALLBACK_PROVIDERS:-}
+      - PRIVACY_REDACTION_ENABLED=${PRIVACY_REDACTION_ENABLED:-true}
+      - EXTERNAL_VLM_AUTHORIZED=${EXTERNAL_VLM_AUTHORIZED:-true}
       # Twilio configurations can be injected here
       - TWILIO_ACCOUNT_SID=
       - TWILIO_AUTH_TOKEN=
@@ -29,6 +38,28 @@ services:
       - ./backend/avatars:/app/avatars
       - ./backend/events:/app/events
     depends_on:
+      - postgres
+    restart: always
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["celery"]
+    ports:
+      - "6379:6379"
+    restart: always
+
+  celery_worker:
+    build:
+      context: ./backend
+    profiles: ["celery"]
+    command: celery -A app.services.celery_tasks.celery_app worker --loglevel=info
+    environment:
+      - DATABASE_URL=postgresql://safecity:safecity_password@postgres:5432/safecity
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+    depends_on:
+      - redis
       - postgres
     restart: always
 

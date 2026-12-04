@@ -1,0 +1,33 @@
+{
+  "title": "SafeCity AI — Enterprise Telemetry",
+  "uid": "safecity-enterprise-v1",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Online Camera Workers",
+      "targets": [{ "expr": "safecity_camera_workers_online", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Incident Queue Depth",
+      "targets": [{ "expr": "safecity_incident_queue_depth", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "HTTP Request Rate by Status",
+      "targets": [{ "expr": "sum by (status) (rate(safecity_http_requests_total[5m]))", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "AI Provider Circuit State (0=Closed, 1=Half-Open, 2=Open)",
+      "targets": [{ "expr": "safecity_ai_circuit_state", "refId": "A" }]
+    }
+  ]
+}

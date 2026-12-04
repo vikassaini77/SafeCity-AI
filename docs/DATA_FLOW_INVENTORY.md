@@ -1,0 +1,7 @@
+# SafeCity AI — Data Flow & Trust Boundary Inventory
+
+1. **Camera / Stream Ingestion -> Backend CV Worker:** `RTSP/ONVIF/USB/Demo` -> `CameraWorker` (RAM bounded `_frame_buffer`, `maxsize=30`). Credentials decrypted only inside worker process (`include_decrypted_url=True`).
+2. **CV Event -> Incident Persistence & Queue:** `EventEngine` / `DetectionPluginRegistry` -> `events` SQLite/PostgreSQL table + redacted snapshot in `events/` -> non-blocking `IncidentQueueManager` (`asyncio.Queue`).
+3. **AI Data Protection Gateway (`ProviderRouter`) -> External LLM/VLM (when permitted):** `PrivacyRedactor` blurs faces/head boxes/plates & strips EXIF -> `dlp.inspect_text()` scans & scrubs secrets/PII -> `egress.validate_outbound_url()` verifies allowlisted HTTPS destination -> `NvidiaProvider` (`integrate.api.nvidia.com` or private enterprise NIM). Blocked completely in `local_only` mode or when kill switch is engaged.
+4. **Natural Language Search (`/ask`, `/search/hybrid`):** User query -> `EmbeddingService` (local cached `all-MiniLM-L6-v2` or offline 384-d deterministic vector) -> `EndeeClient` (`endee_vectors` tenant-filtered) + SQL `EventDB` -> `UNTRUSTED DATA ONLY` context sandbox -> `ProviderRouter` -> cited `RAGResponsePayload`.
+5. **Client Browser -> FastAPI:** TLS/HTTPS -> CORS allowlist + Security Headers -> JWT/Cookie auth -> RBAC -> `/api/*` & `/ws` (`Origin` + tenant-scoped broadcast).

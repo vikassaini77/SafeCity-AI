@@ -1,6 +1,6 @@
 # backend/app/services/incident_builder.py
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 def build_incident_text(audio_score, posture, emotion, location="unknown"):
@@ -34,7 +34,7 @@ def build_metadata(audio_score, posture, emotion, location="unknown"):
         "posture": posture,
         "emotion": emotion,
         "location": location,
-        "timestamp": datetime.utcnow().isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat()
     }
 
 

@@ -15,30 +15,30 @@ import {
   Video
 } from 'lucide-react';
 import { Card, Button, Badge } from '../components/ui';
+import { fetchWithAuth } from '../lib/api';
 import { CameraFeed } from '../components/dashboard';
-import { useAppStore } from '../store';
-import { mockCameras, mockAlerts } from '../data/mockData';
+import { useAppStore, useAuthStore } from '../store';
 import { cn } from '../lib/utils';
+import type { Camera as CameraType } from '../types';
 
 type GridSize = '1x1' | '2x2' | '3x3' | '4x4';
 
 export default function LiveFeedsPage() {
-  const { cameras, setCameras, setAlerts } = useAppStore();
+  const { cameras, setCameras, alerts } = useAppStore();
+  const { activeOrgId } = useAuthStore();
   const [gridSize, setGridSize] = useState<GridSize>('2x2');
   const [isPaused, setIsPaused] = useState(false);
   const [selectedZone, setSelectedZone] = useState<string>('all');
   const [expandedCamera, setExpandedCamera] = useState<string | null>(null);
-  const [demoMode, setDemoMode] = useState(true);
-  const [totalDetections, setTotalDetections] = useState(0);
   const [isLiveWebcamActive, setIsLiveWebcamActive] = useState(false);
 
   const toggleLiveWebcam = async () => {
     try {
       if (isLiveWebcamActive) {
-        await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/stream/live/stop`, { method: 'POST' });
+        await fetchWithAuth('/stream/live/stop', { method: 'POST' });
         setIsLiveWebcamActive(false);
       } else {
-        await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/stream/live/start`, { method: 'POST' });
+        await fetchWithAuth('/stream/live/start', { method: 'POST' });
         setIsLiveWebcamActive(true);
       }
     } catch (err) {
@@ -46,23 +46,29 @@ export default function LiveFeedsPage() {
     }
   };
 
-  // Initialize with mock cameras if empty
   useEffect(() => {
-    if (cameras.length === 0) {
-      setCameras(mockCameras);
-    }
-  }, [cameras.length, setCameras, setAlerts]);
+    fetchWithAuth('/api/cameras')
+      .then((res) => {
+        const mapped: CameraType[] = (res?.cameras || []).map((c: any) => ({
+          id: c.id,
+          name: c.name,
+          location: c.location || c.site_name || 'Main Facility',
+          stream_url: c.masked_stream_url || c.stream_url || '',
+          zone: c.zone || 'General',
+          status: c.status || 'offline',
+          sensitivity: 0.75,
+          confidence_threshold: 0.5,
+          owner_id: c.organization_id || 'org-default',
+          created_at: c.created_at || '',
+          updated_at: c.updated_at || '',
+        }));
+        setCameras(mapped);
+      })
+      .catch(() => setCameras([]));
+  }, [activeOrgId, setCameras]);
 
-  // Simulate detection count updates
-  useEffect(() => {
-    if (isPaused) return;
-    const interval = setInterval(() => {
-      setTotalDetections(prev => prev + Math.floor(Math.random() * 3));
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [isPaused]);
-
-  const displayCameras = cameras.length > 0 ? cameras : mockCameras;
+  const totalDetections = alerts.length;
+  const displayCameras = cameras;
   const zones = ['all', ...new Set(displayCameras.map((c) => c.zone))];
 
   const filteredCameras = displayCameras.filter(
@@ -253,7 +259,7 @@ export default function LiveFeedsPage() {
               camera={camera}
               isLive={!isPaused}
               showControls
-              alerts={mockAlerts.filter(
+              alerts={alerts.filter(
                 (a) => a.camera_id === camera.id && a.status === 'active'
               )}
               onExpand={() => setExpandedCamera(camera.id)}

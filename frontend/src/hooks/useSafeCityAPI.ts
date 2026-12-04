@@ -1,32 +1,58 @@
 import { useEffect, useRef } from 'react';
-import { useAppStore } from '../store/authStore';
+import { fetchWithAuth, getAccessToken, getActiveOrgId, resolveSignedMediaUrl } from '../lib/api';
+import { useAppStore, useAuthStore } from '../store/authStore';
 import { Alert } from '../types';
 
 export const useSafeCityAPI = () => {
-  const { addAlert, setWsConnected, setAlerts } = useAppStore();
+  const {
+    addAlert,
+    setWsConnected,
+    setAlerts,
+    setIntelligenceRecords,
+    upsertIntelligenceRecord,
+    setProviderHealth,
+    setIntelligenceError,
+  } = useAppStore();
+  const { isAuthenticated, activeOrgId } = useAuthStore();
   const wsRef = useRef<WebSocket | null>(null);
 
-  // Fetch initial alerts
+  // Fetch tenant-isolated alerts and incident intelligence once authenticated
   useEffect(() => {
+    if (!isAuthenticated || !getAccessToken()) {
+      setAlerts([]);
+      setIntelligenceRecords([]);
+      return;
+    }
+
+    let cancelled = false;
+
     const fetchAlerts = async () => {
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/list`);
-        const data = await res.json();
-        
-        // Map backend alerts to frontend types
-        const mappedAlerts: Alert[] = data.events.map((e: any, index: number) => ({
-          id: `initial-${index}-${Date.now()}`,
-          camera_id: 'cam-main',
-          camera_name: 'Main Entrance Camera',
+        const data = await fetchWithAuth('/api/list');
+        if (cancelled) return;
+
+        const mappedAlerts: Alert[] = (data.events || []).map((e: any, index: number) => ({
+          id: e.id ? `event-${e.id}` : `initial-${index}-${Date.now()}`,
+          event_id: e.id,
+          camera_id: e.camera_id || 'cam-main',
+          camera_name: e.camera_id || 'Main Entrance Camera',
           anomaly_type: e.event_type || e.type,
-          severity: 'high',
+          severity: e.severity || e.intelligence?.analysis?.severity_assessment || 'high',
           confidence: 0.95,
-          frame_snapshot_url: `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}${e.path}`,
-          video_clip_url: e.video_path ? `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}${e.video_path}` : undefined,
+          frame_snapshot_url: e.path || '',
+          video_clip_url: e.video_path || undefined,
           bounding_boxes: [],
-          status: 'active',
-          created_at: new Date().toISOString(),
-          location: 'Main Entrance'
+          status:
+            e.lifecycle_status === 'resolved'
+              ? 'resolved'
+              : e.lifecycle_status === 'confirmed' || e.review_status === 'confirmed'
+              ? 'acknowledged'
+              : e.lifecycle_status === 'false_positive' || e.review_status === 'false_positive'
+              ? 'false_positive'
+              : 'active',
+          created_at: e.timestamp || new Date().toISOString(),
+          location: e.site_name || e.camera_id || 'Main Entrance',
+          intelligence: e.intelligence || null,
         }));
 
         setAlerts(mappedAlerts);
@@ -35,37 +61,82 @@ export const useSafeCityAPI = () => {
       }
     };
 
-    fetchAlerts();
-  }, [setAlerts]);
+    const fetchIntelligence = async () => {
+      try {
+        const data = await fetchWithAuth('/api/intelligence/list');
+        if (cancelled) return;
+        setIntelligenceRecords(data.records || []);
+        if (data.providers) {
+          setProviderHealth({ ...data.providers, queue: data.queue });
+        }
+        setIntelligenceError(null);
+      } catch (err: any) {
+        if (!cancelled) {
+          setIntelligenceError(err?.message || 'Unable to load AI Incident Intelligence');
+        }
+      }
+    };
 
-  // Handle WebSocket connection
+    fetchAlerts();
+    fetchIntelligence();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, activeOrgId, setAlerts, setIntelligenceRecords, setProviderHealth, setIntelligenceError]);
+
+  // Authenticated tenant-scoped WebSocket connection
   useEffect(() => {
+    const token = getAccessToken();
+    if (!isAuthenticated || !token) {
+      setWsConnected(false);
+      return;
+    }
+
+    let stopped = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    const wsBase = import.meta.env.VITE_WS_URL || 'ws://127.0.0.1:8000/ws';
+
     const connectWs = () => {
-      const socket = new WebSocket(import.meta.env.VITE_WS_URL || 'ws://127.0.0.1:8000/ws');
+      if (stopped) return;
+      const latestToken = getAccessToken();
+      if (!latestToken) return;
+      const orgParam = activeOrgId || getActiveOrgId() || '';
+      const qs = new URLSearchParams({ token: latestToken });
+      if (orgParam) qs.set('org_id', orgParam);
+
+      const socket = new WebSocket(`${wsBase}?${qs.toString()}`);
       wsRef.current = socket;
 
       socket.onopen = () => {
-        console.log('WebSocket Connected');
         setWsConnected(true);
       };
 
-      socket.onmessage = (event) => {
+      socket.onmessage = async (event) => {
         try {
           const data = JSON.parse(event.data);
+          if (data.type === 'INCIDENT_INTELLIGENCE' && data.intelligence) {
+            upsertIntelligenceRecord(data.intelligence);
+            return;
+          }
           if (data.type === 'NEW_ALERT' || data.event_type) {
+            const signedClip = data.video_path
+              ? await resolveSignedMediaUrl(data.video_path)
+              : undefined;
             const newAlert: Alert = {
-              id: `alert-${Date.now()}`,
-              camera_id: 'cam-main',
-              camera_name: 'Main Entrance Camera',
+              id: data.event_id ? `event-${data.event_id}` : `alert-${Date.now()}`,
+              event_id: data.event_id,
+              camera_id: data.camera_id || 'cam-main',
+              camera_name: data.camera_name || data.camera_id || 'Main Entrance Camera',
               anomaly_type: data.event_type || 'Unknown',
-              severity: 'high',
+              severity: data.severity || 'high',
               confidence: 0.95,
-              frame_snapshot_url: `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}${data.path}`,
-              video_clip_url: data.video_path ? `${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}${data.video_path}` : undefined,
+              frame_snapshot_url: data.path || '',
+              video_clip_url: signedClip || undefined,
               bounding_boxes: [],
               status: 'active',
               created_at: new Date().toISOString(),
-              location: 'Main Entrance'
+              location: data.camera_id || 'Main Entrance',
             };
             addAlert(newAlert);
           }
@@ -75,23 +146,25 @@ export const useSafeCityAPI = () => {
       };
 
       socket.onclose = () => {
-        console.log('WebSocket Disconnected (Backend might be down)');
         setWsConnected(false);
-        // Reconnect after 30 seconds to prevent console spam
-        setTimeout(connectWs, 30000);
+        if (!stopped) {
+          reconnectTimer = setTimeout(connectWs, 15000);
+        }
       };
 
       socket.onerror = () => {
-        // Silently handle WS error to prevent console spam (browser will still log the connection failure once)
+        // Handled on close
       };
     };
 
     connectWs();
 
     return () => {
+      stopped = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
       if (wsRef.current) {
         wsRef.current.close();
       }
     };
-  }, [addAlert, setWsConnected]);
+  }, [isAuthenticated, activeOrgId, addAlert, setWsConnected, upsertIntelligenceRecord]);
 };

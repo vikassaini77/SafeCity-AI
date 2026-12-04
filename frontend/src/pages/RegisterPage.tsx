@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Shield, Mail, Lock, Eye, EyeOff, User, AlertCircle, Check } from 'lucide-react';
+import { Shield, Mail, Lock, Eye, EyeOff, User, Check, Building2 } from 'lucide-react';
 import { Button } from '../components/ui';
 import { useAuthStore } from '../store';
 import toast from 'react-hot-toast';
@@ -12,6 +12,8 @@ import toast from 'react-hot-toast';
 const registerSchema = z.object({
   full_name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Invalid email address'),
+  organization_name: z.string().min(2, 'Organization name must be at least 2 characters'),
+  industry: z.string().min(2, 'Select an industry'),
   password: z
     .string()
     .min(8, 'Password must be at least 8 characters')
@@ -63,7 +65,7 @@ function PasswordStrength({ password }: { password: string }) {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const { register: authRegister } = useAuthStore();
+  const { register: authRegister, verifyEmail, login } = useAuthStore();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -78,6 +80,8 @@ export default function RegisterPage() {
     defaultValues: {
       full_name: '',
       email: '',
+      organization_name: '',
+      industry: 'manufacturing',
       password: '',
       confirm_password: '',
       terms: false,
@@ -90,13 +94,23 @@ export default function RegisterPage() {
     setIsLoading(true);
 
     try {
-      await authRegister({
+      const regRes = await authRegister({
         name: data.full_name,
         email: data.email,
-        password: data.password
+        password: data.password,
+        organization_name: data.organization_name,
+        industry: data.industry,
       });
 
-      toast.success('Account created successfully! Please log in.');
+      if (regRes?.dev_verification_token) {
+        await verifyEmail(regRes.dev_verification_token);
+        await login({ email: data.email, password: data.password });
+        toast.success('Workspace created! Launching onboarding wizard...');
+        navigate('/dashboard/onboarding');
+        return;
+      }
+
+      toast.success('Account created! Please check your email and log in.');
       navigate('/login');
     } catch (err: any) {
       toast.error(err.message || 'Registration failed. Please try again.');
@@ -196,6 +210,40 @@ export default function RegisterPage() {
               {errors.full_name && (
                 <p className="mt-1.5 text-sm text-accent-red">{errors.full_name.message}</p>
               )}
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <div className="relative">
+                  <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                  <input
+                    {...register('organization_name')}
+                    type="text"
+                    placeholder="Organization / Plant Name"
+                    className={`w-full pl-10 pr-4 py-3 bg-secondary-900/80 border rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:border-transparent transition-all ${
+                      errors.organization_name ? 'border-accent-red focus:ring-accent-red/50' : 'border-gray-700 focus:ring-primary-500/50 focus:border-primary-500'
+                    }`}
+                  />
+                </div>
+                {errors.organization_name && (
+                  <p className="mt-1.5 text-sm text-accent-red">{errors.organization_name.message}</p>
+                )}
+              </div>
+
+              <div>
+                <select
+                  {...register('industry')}
+                  className="w-full px-3 py-3 bg-secondary-900/80 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-primary-500/50 focus:border-primary-500"
+                >
+                  <option value="manufacturing">Manufacturing & Plant</option>
+                  <option value="warehouse">Warehouse & Logistics</option>
+                  <option value="construction">Construction Site</option>
+                  <option value="commercial">Commercial / Mall</option>
+                  <option value="parking">Parking & Fleet</option>
+                  <option value="residential">Residential Community</option>
+                  <option value="security_service">Security Service Provider</option>
+                </select>
+              </div>
             </div>
 
             <div>

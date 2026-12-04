@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Volume2, VolumeX, Maximize2, Camera, WifiOff, AlertTriangle } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { fetchWithAuth } from '../../lib/api';
 import { Badge, LiveBadge, StatusBadge } from '../ui';
 import type { Camera as CameraType, Alert } from '../../types';
 
@@ -249,8 +250,7 @@ export function CameraFeed({
                     // Turn ON logic
                     try {
                       const TRTC = (await import('trtc-js-sdk')).default;
-                      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/trtc/usersig?userId=cam-3-streamer`);
-                      const data = await res.json();
+                      const data = await fetchWithAuth('/api/trtc/usersig?userId=cam-3-streamer');
                       
                       const client = TRTC.createClient({
                         mode: 'live',

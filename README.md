@@ -157,9 +157,10 @@ SafeCity-AI/
 | ----- | ---------- |
 | **Frontend** | React 18, TypeScript, Tailwind CSS, Zustand, Framer Motion, Vite |
 | **Backend** | Python 3.10, FastAPI, Uvicorn, SQLAlchemy |
-| **AI/ML & Vision** | Ultralytics YOLOv8, OpenCV, ByteTrack, NumPy |
+| **AI/ML & Vision** | Ultralytics YOLOv8, OpenCV, DeepSORT, NumPy |
+| **Multimodal & RAG** | NVIDIA Nemotron (`nvidia/nemotron-3.5-super-vl-120b-a12b` via `AsyncOpenAI`), Endee Vector DB, `all-MiniLM-L6-v2`, optional Gemini / OpenAI fallback |
 | **Real-Time** | WebSockets, MJPEG Streaming |
-| **Database** | PostgreSQL (Prod) / SQLite (Dev) |
+| **Database & Queue** | PostgreSQL (Prod) / SQLite (Dev), Bounded Async Queue (optional Celery + Redis) |
 | **DevOps** | Docker, Docker Compose, Nginx |
 
 ---
@@ -202,21 +203,24 @@ For Windows users, simply run the included batch file from the root:
 
 ## ⚙️ Environment Configuration
 
-Create a `.env` file in the `backend/` directory:
+Copy [`.env.example`](.env.example) to `.env` in the project root (or `backend/.env`) and set your keys:
 
 ```env
-# Server Configuration
-PORT=8000
-HOST=0.0.0.0
+AI_PRIMARY_PROVIDER=nvidia
+NVIDIA_API_KEY=your_nvidia_api_key_here
+NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
+NVIDIA_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
 
-# Database
-DATABASE_URL=postgresql://safecity:safecity_password@postgres:5432/safecity
+# Optional fallback (disabled unless BOTH flags are true)
+ALLOW_PROVIDER_FALLBACK=false
+FALLBACK_AUTHORIZED=false
+FALLBACK_PROVIDERS=openai,gemini
 
-# API Keys (Optional)
-TWILIO_ACCOUNT_SID=your_sid
-TWILIO_AUTH_TOKEN=your_token
-TWILIO_PHONE_NUMBER=+1234567890
-DESTINATION_PHONE=+0987654321
+# Privacy & Retention
+PRIVACY_REDACTION_ENABLED=true
+EXTERNAL_VLM_AUTHORIZED=true
+RAW_RETENTION_HOURS=168
+INCIDENT_RETENTION_DAYS=90
 ```
 
 ---
@@ -236,12 +240,19 @@ DESTINATION_PHONE=+0987654321
 
 | Endpoint | Method | Description | Payload |
 | -------- | ------ | ----------- | ------- |
-| `/api/events` | `GET` | Fetches historical incident logs. | None |
+| `/api/list` | `GET` | Fetches historical events enriched with AI intelligence & review status. | None |
+| `/api/intelligence/list` | `GET` | Lists structured AI incident intelligence records, queue stats, and provider status. | None |
+| `/api/intelligence/providers` | `GET` | Non-secret provider configuration, fallback authorization, and queue metrics. | None |
+| `/api/intelligence/{id}/review` | `POST` | Submits human operator triage (`confirmed`, `escalated`, `false_positive`). | `HumanReviewRequest` |
+| `/api/intelligence/events/{id}/analyze` | `POST` | Runs privacy-redacted Nemotron VLM analysis on a stored event snapshot. | Optional `preferred_provider` |
+| `/api/intelligence/privacy/purge` | `POST` | Enforces media & intelligence retention cleanup. | None |
+| `/ask` | `POST` | Hardened RAG endpoint (Endee + `all-MiniLM-L6-v2` + Nemotron) with citations & untrusted-data isolation. | `QueryRequest` |
+| `/ask/vision` | `POST` | Privacy-redacted multimodal image analysis via Nemotron VLM. | `multipart/form-data` |
 | `/analyze-upload` | `POST` | Uploads a video file for batch AI processing. | `multipart/form-data` |
 | `/stream/live/start` | `POST` | Initializes background RTSP/Webcam thread. | None |
 | `/stream/live/stop` | `POST` | Terminates live streaming thread. | None |
 | `/stream/live/feed` | `GET` | Yields MJPEG frames for UI rendering. | None |
-| `/ws` | `WS` | Main WebSocket for real-time `NEW_ALERT` pushes. | None |
+| `/ws` | `WS` | Real-time WebSocket for `NEW_ALERT` and `INCIDENT_INTELLIGENCE` updates. | None |
 
 ---
 
@@ -268,11 +279,12 @@ DESTINATION_PHONE=+0987654321
 
 ---
 
-## 🛡️ Security Considerations
+## 🛡️ Security & Privacy Safeguards
 
-* **Data Privacy:** Video streams are processed purely in RAM. Frames are immediately discarded unless an anomaly triggers a 5-second evidence buffer save.
-* **CORS & WebSockets:** Strict origin policies applied to FastAPI middlewares.
-* **Local Storage:** Sensitive SQLite databases and MP4 evidence are strictly isolated outside the public static directory.
+* **Face & License Plate Redaction:** Representative frames are blurred (`PrivacyRedactor`) and re-encoded to strip metadata before external VLM calls or intelligence persistence.
+* **Prompt-Injection Isolation:** `/ask` wraps Endee vector results and DB events in `<untrusted_context>` delimiters with explicit untrusted-data instructions and reference citations (`[INC-*]`, `[EVT-*]`).
+* **Authorized Provider Fallback & Degraded Mode:** Fallback to Gemini/OpenAI occurs only when both `ALLOW_PROVIDER_FALLBACK=true` and `FALLBACK_AUTHORIZED=true`. When external AI APIs are unavailable, detection, DB logging, WebSockets, and human review remain operational.
+* **Retention Controls:** Configurable `RAW_RETENTION_HOURS` and `INCIDENT_RETENTION_DAYS` enforced on startup and via `POST /api/intelligence/privacy/purge`.
 
 ---
 
@@ -304,15 +316,19 @@ graph LR
 
 ---
 
-## 🧪 Testing
+## 🧪 Testing & Benchmarking
 
-To run backend logic tests:
+To run the backend test suite (unit, async provider mocks, malformed JSON, timeout/backoff, rate limits, privacy redaction, RAG isolation, and CV regression):
 ```bash
-pytest backend/tests/
+pytest backend/tests/ -v
 ```
-To test frontend components:
+To run the detection throughput & incident intelligence benchmark:
 ```bash
-npm run test
+python backend/benchmarks/benchmark_pipeline.py --frames 300
+```
+To test the frontend build and TypeScript types:
+```bash
+cd frontend && npm run typecheck && npm run build
 ```
 
 ---
@@ -325,6 +341,10 @@ SafeCity AI is fully containerized using Docker Compose for production deploymen
 To run the full stack (Frontend on port 3000, Backend on port 8000, and PostgreSQL on port 5432):
 ```bash
 docker-compose up --build -d
+```
+To include optional Redis + Celery background workers:
+```bash
+docker-compose --profile celery up --build -d
 ```
 Stop the containers:
 ```bash

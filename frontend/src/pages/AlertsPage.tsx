@@ -9,9 +9,9 @@ import {
   Eye,
 } from 'lucide-react';
 import { Card, Button, Badge } from '../components/ui';
+import { fetchWithAuth } from '../lib/api';
 import { AlertDetailPanel } from '../components/dashboard';
 import { useAppStore } from '../store';
-import { mockAlerts } from '../data/mockData';
 import { formatDistanceToNow, cn } from '../lib/utils';
 import type { Alert, AlertSeverity, AlertStatus } from '../types';
 
@@ -155,6 +155,39 @@ export default function AlertsPage() {
     if (status === 'acknowledged' || status === 'escalated') return 'warning';
     if (status === 'resolved') return 'success';
     return 'default';
+  };
+
+  const handleBackendLifecycle = async (
+    alert: Alert,
+    lifecycleStatus: 'confirmed' | 'resolved' | 'false_positive' | 'escalated'
+  ) => {
+    const mappedUiStatus: AlertStatus =
+      lifecycleStatus === 'confirmed'
+        ? 'acknowledged'
+        : lifecycleStatus === 'false_positive'
+        ? 'false_positive'
+        : lifecycleStatus === 'resolved'
+        ? 'resolved'
+        : 'escalated';
+
+    if (alert.event_id != null) {
+      try {
+        await fetchWithAuth(`/api/incidents/${alert.event_id}/lifecycle`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            lifecycle_status: lifecycleStatus === 'escalated' ? 'in_progress' : lifecycleStatus,
+            actor: 'operator',
+          }),
+        });
+      } catch {
+        // Store state still updates locally if offline
+      }
+    }
+    const updated = allAlerts.map((a) =>
+      a.id === alert.id ? { ...a, status: mappedUiStatus } : a
+    );
+    setAlerts(Array.isArray(updated) ? updated : []);
+    setSelectedAlert(null);
   };
 
   return (
@@ -429,20 +462,10 @@ export default function AlertsPage() {
           <AlertDetailPanel
             alert={selectedAlert}
             onClose={() => setSelectedAlert(null)}
-            onAcknowledge={() => {
-              const updated = allAlerts.map((a) =>
-                a.id === selectedAlert.id ? { ...a, status: 'acknowledged' as const } : a
-              );
-              setAlerts(Array.isArray(updated) ? updated : []);
-              setSelectedAlert(null);
-            }}
-            onResolve={() => {
-              const updated = allAlerts.map((a) =>
-                a.id === selectedAlert.id ? { ...a, status: 'resolved' as const } : a
-              );
-              setAlerts(Array.isArray(updated) ? updated : []);
-              setSelectedAlert(null);
-            }}
+            onAcknowledge={() => handleBackendLifecycle(selectedAlert, 'confirmed')}
+            onResolve={() => handleBackendLifecycle(selectedAlert, 'resolved')}
+            onEscalate={() => handleBackendLifecycle(selectedAlert, 'escalated')}
+            onFalsePositive={() => handleBackendLifecycle(selectedAlert, 'false_positive')}
           />
         )}
       </AnimatePresence>

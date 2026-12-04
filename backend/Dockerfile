@@ -20,6 +20,9 @@ RUN useradd -m -u 1000 user
 RUN chown -R user:user /app
 USER user
 
+ENV PYTHONUNBUFFERED=1
+ENV YOLO_CONFIG_DIR=/tmp/ultralytics
+
 # Expose Hugging Face default port
 EXPOSE 7860
 

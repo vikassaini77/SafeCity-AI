@@ -4,17 +4,17 @@ import cv2
 import collections
 import threading
 import asyncio
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
+from app.utils.auth import AuthContext, get_auth_context, require_roles
 from app.utils.clip_saver import save_frame, save_video_clip
 from app.utils.database import add_event_to_db
 from app.utils.socket_manager import manager
 from app.utils.sms import send_sms_alert
 
-from app.inference.yolo_pose import YOLODetector
-from app.inference.tracker import Tracker
-from app.inference.event_engine import EventEngine
+from app.services.incident_queue import incident_queue
+from app.utils.security import validate_safe_media_path
 
 
 # -------------------------------
@@ -23,11 +23,28 @@ from app.inference.event_engine import EventEngine
 router = APIRouter()
 
 # -------------------------------
-# Initialize models ONCE
+# Initialize models lazily (avoid network weight downloads on app import)
 # -------------------------------
-model = YOLODetector()
-tracker = Tracker()
-engine = EventEngine()
+model = None
+tracker = None
+engine = None
+
+
+def _get_stream_pipeline():
+    global model, tracker, engine
+    if model is None:
+        from app.inference.onnx_detector import create_detector
+
+        model = create_detector()
+    if tracker is None:
+        from app.inference.tracker import Tracker
+
+        tracker = Tracker()
+    if engine is None:
+        from app.inference.event_engine import EventEngine
+
+        engine = EventEngine()
+    return model, tracker, engine
 
 # -------------------------------
 # GLOBAL COOLDOWN CONFIG
@@ -41,8 +58,21 @@ COOLDOWN_SECONDS = 5           # 1 alert per type every 5 sec
 is_live_running = False
 live_thread = None
 current_live_frame = None
+live_organization_id = "org-default"
 
-def run_live_stream():
+def _extract_representative_frames(rolling_buffer, trigger_frame, max_frames: int = 3):
+    """Select up to max_frames representative frames without copying the full buffer."""
+    frames = []
+    buf_len = len(rolling_buffer)
+    if buf_len > 0 and max_frames >= 2:
+        frames.append(rolling_buffer[0])
+    if buf_len > 2 and max_frames >= 3:
+        frames.append(rolling_buffer[buf_len // 2])
+    frames.append(trigger_frame)
+    return frames[-max_frames:]
+
+
+def run_live_stream(camera_id: str = "cam-main", organization_id: str = "org-default"):
     global is_live_running, current_live_frame
     cap = cv2.VideoCapture(0)
     
@@ -58,6 +88,7 @@ def run_live_stream():
     current_event = None
 
     try:
+        active_model, active_tracker, active_engine = _get_stream_pipeline()
         while is_live_running and cap.isOpened():
             ret, frame = cap.read()
             if not ret:
@@ -68,11 +99,11 @@ def run_live_stream():
             frame = cv2.flip(frame, 1)
 
             # 1️⃣ Detection & Tracking
-            person_detections, immediate_events = model.infer(frame)
-            tracks = tracker.update(person_detections, frame)
+            person_detections, immediate_events = active_model.infer(frame)
+            tracks = active_tracker.update(person_detections, frame)
 
             # 2️⃣ Event Detection
-            detected_events = engine.detect(tracks)
+            detected_events = active_engine.detect(tracks)
             detected_events.extend(immediate_events)
             
             anomalous_tracks = set()
@@ -119,6 +150,9 @@ def run_live_stream():
                     
                     alert_data = {
                         "type": "NEW_ALERT",
+                        "organization_id": organization_id,
+                        "event_id": current_event.get("event_id"),
+                        "camera_id": camera_id,
                         "event_type": e_type,
                         "path": current_event["snapshot_path"],
                         "video_path": web_video_path,
@@ -129,9 +163,12 @@ def run_live_stream():
                     try:
                         loop = asyncio.get_event_loop()
                         if loop.is_running():
-                            asyncio.run_coroutine_threadsafe(manager.broadcast(alert_data), loop)
+                            asyncio.run_coroutine_threadsafe(
+                                manager.broadcast(alert_data, organization_id=organization_id),
+                                loop,
+                            )
                         else:
-                            asyncio.run(manager.broadcast(alert_data))
+                            asyncio.run(manager.broadcast(alert_data, organization_id=organization_id))
                     except Exception as e:
                         print("Failed to broadcast from live thread:", e)
                     
@@ -155,15 +192,33 @@ def run_live_stream():
                     
                     snapshot_filename = save_frame(frame, e_type)
                     web_snapshot_path = f"/events/{e_type}/{snapshot_filename}"
+                    track_ids = ev.get("tracks", [])
+                    event_id = add_event_to_db(
+                        e_type,
+                        web_snapshot_path,
+                        track_ids,
+                        camera_id=camera_id,
+                        organization_id=organization_id,
+                    )
                     current_event = {
+                        "event_id": event_id,
                         "event": e_type,
                         "snapshot_path": web_snapshot_path
                     }
-                    
-                    track_ids = ev.get("tracks", [])
-                    add_event_to_db(e_type, web_snapshot_path, track_ids)
+                    rep_frames = _extract_representative_frames(rolling_buffer, frame)
+                    person_bboxes = [d["bbox"] for d in person_detections]
+                    incident_queue.enqueue_from_sync(
+                        event_id=event_id,
+                        camera_id=camera_id,
+                        event_type=e_type,
+                        frames=rep_frames,
+                        person_bboxes=person_bboxes,
+                        track_ids=track_ids,
+                        raw_snapshot_path=web_snapshot_path,
+                        organization_id=organization_id,
+                    )
                     if e_type.upper() in ["VIOLENCE", "WEAPON_DETECTED"]:
-                        send_sms_alert(e_type)
+                        send_sms_alert(e_type, camera_id=camera_id)
 
     except Exception as e:
         print(f"❌ Live Stream Error: {e}")
@@ -172,19 +227,31 @@ def run_live_stream():
         is_live_running = False
 
 @router.post("/live/start")
-def start_live_stream():
-    global is_live_running, live_thread
+def start_live_stream(
+    camera_id: str = "cam-main",
+    ctx: AuthContext = Depends(require_roles("org_owner", "org_admin", "safety_manager", "security_operator")),
+):
+    global is_live_running, live_thread, live_organization_id
     if is_live_running:
         return {"status": "Already running"}
     
     is_live_running = True
-    live_thread = threading.Thread(target=run_live_stream, daemon=True)
+    live_organization_id = ctx.organization_id
+    live_thread = threading.Thread(
+        target=run_live_stream,
+        args=(camera_id, ctx.organization_id),
+        daemon=True,
+    )
     live_thread.start()
-    return {"status": "Live stream started"}
+    return {"status": "Live stream started", "camera_id": camera_id, "organization_id": ctx.organization_id}
 
 @router.post("/live/stop")
-def stop_live_stream():
+def stop_live_stream(
+    ctx: AuthContext = Depends(require_roles("org_owner", "org_admin", "safety_manager", "security_operator")),
+):
     global is_live_running
+    if is_live_running and live_organization_id != ctx.organization_id:
+        raise HTTPException(status_code=403, detail="Live stream belongs to another organization.")
     is_live_running = False
     return {"status": "Live stream stopped"}
 
@@ -197,7 +264,9 @@ def generate_frames():
         time.sleep(0.03)
 
 @router.get("/live/feed")
-def live_feed():
+def live_feed(ctx: AuthContext = Depends(get_auth_context)):
+    if is_live_running and live_organization_id != ctx.organization_id:
+        raise HTTPException(status_code=403, detail="Live feed belongs to another organization.")
     return StreamingResponse(generate_frames(), media_type="multipart/x-mixed-replace; boundary=frame")
 
 
@@ -205,8 +274,17 @@ def live_feed():
 # Offline Video Endpoint
 # -------------------------------
 @router.post("/video")
-async def process_video(path: str):
-    cap = cv2.VideoCapture(path)
+async def process_video(
+    path: str,
+    camera_id: str = "cam-upload",
+    ctx: AuthContext = Depends(require_roles("org_owner", "org_admin", "safety_manager", "security_operator")),
+):
+    try:
+        safe_path = validate_safe_media_path(path, allowed_roots=("uploads", "sample_videos"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    cap = cv2.VideoCapture(str(safe_path))
 
     if not cap.isOpened():
         raise HTTPException(status_code=400, detail="Could not open video file.")
@@ -225,17 +303,18 @@ async def process_video(path: str):
     current_event = None
 
     try:
+        active_model, active_tracker, active_engine = _get_stream_pipeline()
         while cap.isOpened():
             ret, frame = cap.read()
             if not ret:
                 break
 
             # 1️⃣ Detection & Tracking
-            person_detections, immediate_events = model.infer(frame)
-            tracks = tracker.update(person_detections, frame)
+            person_detections, immediate_events = active_model.infer(frame)
+            tracks = active_tracker.update(person_detections, frame)
 
             # 2️⃣ Event Detection
-            detected_events = engine.detect(tracks)
+            detected_events = active_engine.detect(tracks)
             detected_events.extend(immediate_events)
             
             anomalous_tracks = set()
@@ -280,13 +359,16 @@ async def process_video(path: str):
                     # Create Alert Data
                     alert_data = {
                         "type": "NEW_ALERT",
+                        "organization_id": ctx.organization_id,
+                        "event_id": current_event.get("event_id"),
+                        "camera_id": camera_id,
                         "event_type": e_type,
                         "path": current_event["snapshot_path"],
                         "video_path": web_video_path,
                         "timestamp": datetime.datetime.now().strftime("%H:%M:%S")
                     }
 
-                    await manager.broadcast(alert_data)
+                    await manager.broadcast(alert_data, organization_id=ctx.organization_id)
                     events.append(alert_data)
                     
                     record_buffer = []
@@ -315,17 +397,37 @@ async def process_video(path: str):
                     # Save the snapshot immediately
                     snapshot_filename = save_frame(frame, e_type)
                     web_snapshot_path = f"/events/{e_type}/{snapshot_filename}"
-                    
+                    track_ids = ev.get("tracks", [])
+                    event_id = add_event_to_db(
+                        e_type,
+                        web_snapshot_path,
+                        track_ids,
+                        camera_id=camera_id,
+                        organization_id=ctx.organization_id,
+                    )
+
                     current_event = {
+                        "event_id": event_id,
                         "event": e_type,
                         "snapshot_path": web_snapshot_path
                     }
-                    
+
+                    rep_frames = _extract_representative_frames(rolling_buffer, frame)
+                    person_bboxes = [d["bbox"] for d in person_detections]
+                    await incident_queue.enqueue(
+                        event_id=event_id,
+                        camera_id=camera_id,
+                        event_type=e_type,
+                        frames=rep_frames,
+                        person_bboxes=person_bboxes,
+                        track_ids=track_ids,
+                        raw_snapshot_path=web_snapshot_path,
+                        organization_id=ctx.organization_id,
+                    )
+
                     # DB and SMS
-                    track_ids = ev.get("tracks", [])
-                    add_event_to_db(e_type, web_snapshot_path, track_ids)
                     if e_type.upper() in ["VIOLENCE", "WEAPON_DETECTED"]:
-                        send_sms_alert(e_type)
+                        send_sms_alert(e_type, camera_id=camera_id)
 
     except Exception as e:
         print(f"❌ Processing Error: {e}")

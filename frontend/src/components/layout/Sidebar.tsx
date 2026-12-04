@@ -14,6 +14,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Shield,
+  Building2,
+  Sparkles,
+  Search,
+  CreditCard,
+  Crown,
+  Lock,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAppStore, useAuthStore } from '../../store';
@@ -24,6 +30,11 @@ const navItems = [
   { icon: AlertTriangle, label: 'Alert Center', path: '/dashboard/alerts' },
   { icon: BarChart3, label: 'Analytics', path: '/dashboard/analytics' },
   { icon: Camera, label: 'Cameras', path: '/dashboard/cameras' },
+  { icon: Shield, label: 'Safety Rules', path: '/dashboard/rules' },
+  { icon: Search, label: 'Video Search', path: '/dashboard/search' },
+  { icon: Building2, label: 'Workspace', path: '/dashboard/organization' },
+  { icon: Sparkles, label: 'Setup Wizard', path: '/dashboard/onboarding' },
+  { icon: CreditCard, label: 'Billing', path: '/dashboard/billing' },
   { icon: FileText, label: 'Reports', path: '/dashboard/reports' },
   { icon: Activity, label: 'System', path: '/dashboard/system' },
 ];
@@ -35,7 +46,15 @@ const bottomNavItems = [
 
 export function Sidebar() {
   const { sidebarCollapsed, toggleSidebar } = useAppStore();
+  const { user } = useAuthStore();
   const location = useLocation();
+  const isPlatformAdmin = Boolean(user?.is_platform_admin || user?.role === 'platform_super_admin');
+  const isSecAdmin = isPlatformAdmin || user?.role === 'org_owner' || user?.role === 'org_admin';
+  const visibleNavItems = [
+    ...navItems,
+    ...(isSecAdmin ? [{ icon: Lock, label: 'Security Ops', path: '/dashboard/security-ops' }] : []),
+    ...(isPlatformAdmin ? [{ icon: Crown, label: 'Platform Admin', path: '/dashboard/platform-admin' }] : []),
+  ];
 
   return (
     <motion.aside
@@ -65,7 +84,7 @@ export function Sidebar() {
       {/* Main Navigation */}
       <nav className="flex-1 py-4 overflow-y-auto">
         <div className="space-y-1 px-2">
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const isActive = location.pathname === item.path ||
               (item.path === '/dashboard' && location.pathname === '/dashboard');
             const Icon = item.icon;

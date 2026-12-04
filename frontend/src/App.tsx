@@ -17,6 +17,13 @@ import AnalyticsPage from './pages/AnalyticsPage';
 import CamerasPage from './pages/CamerasPage';
 import ReportsPage from './pages/ReportsPage';
 import SystemPage from './pages/SystemPage';
+import RulesPage from './pages/RulesPage';
+import VideoSearchPage from './pages/VideoSearchPage';
+import OrganizationPage from './pages/OrganizationPage';
+import OnboardingPage from './pages/OnboardingPage';
+import BillingPage from './pages/BillingPage';
+import PlatformAdminPage from './pages/PlatformAdminPage';
+import SecurityOpsPage from './pages/SecurityOpsPage';
 import SettingsPage from './pages/settings/SettingsPage';
 import ProfilePage from './pages/ProfilePage';
 
@@ -128,6 +135,13 @@ function App() {
           <Route path="alerts" element={<AlertsPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />
           <Route path="cameras" element={<CamerasPage />} />
+          <Route path="rules" element={<RulesPage />} />
+          <Route path="search" element={<VideoSearchPage />} />
+          <Route path="organization" element={<OrganizationPage />} />
+          <Route path="onboarding" element={<OnboardingPage />} />
+          <Route path="billing" element={<BillingPage />} />
+          <Route path="platform-admin" element={<PlatformAdminPage />} />
+          <Route path="security-ops" element={<SecurityOpsPage />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="system" element={<SystemPage />} />
           <Route path="settings" element={<SettingsPage />} />

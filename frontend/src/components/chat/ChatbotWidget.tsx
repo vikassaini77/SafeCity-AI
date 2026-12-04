@@ -2,12 +2,19 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, Bot, User, Sparkles, Shield, Cpu, Zap } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { fetchWithAuth } from '../../lib/api';
+
+import type { CitationRef } from '../../types';
 
 interface Message {
   id: string;
   role: 'assistant' | 'user';
   content: string;
   timestamp: Date;
+  citations?: CitationRef[];
+  provider?: string;
+  model?: string;
+  degraded?: boolean;
 }
 
 export function ChatbotWidget() {
@@ -56,23 +63,20 @@ export function ChatbotWidget() {
     setIsTyping(true);
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/ask`, {
+      const data = await fetchWithAuth('/ask', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: userMessage.content })
       });
-
-      if (!response.ok) {
-        throw new Error('API Error');
-      }
-
-      const data = await response.json();
       
       const aiMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
         content: data.response || "I'm sorry, I couldn't process that request.",
-        timestamp: new Date()
+        timestamp: new Date(),
+        citations: Array.isArray(data.citations) ? data.citations : undefined,
+        provider: data.provider,
+        model: data.model,
+        degraded: Boolean(data.degraded),
       };
       
       setMessages(prev => [...prev, aiMessage]);
@@ -203,7 +207,28 @@ export function ChatbotWidget() {
                       ? "bg-gradient-to-br from-primary-500 to-accent-blue text-black rounded-[24px] rounded-br-sm font-semibold shadow-[0_10px_25px_rgba(0,242,255,0.2)]"
                       : "bg-secondary-900/60 border border-primary-500/20 text-gray-100 rounded-[24px] rounded-bl-sm font-medium shadow-[0_10px_25px_rgba(0,0,0,0.5)]"
                   )}>
-                    {message.content}
+                    <div className="whitespace-pre-wrap">{message.content}</div>
+                    {message.role === 'assistant' && message.citations && message.citations.length > 0 && (
+                      <div className="mt-3 pt-2 border-t border-white/10 flex flex-wrap gap-1.5">
+                        {message.citations.slice(0, 4).map((c) => (
+                          <span
+                            key={c.ref_id}
+                            title={c.snippet}
+                            className="px-2 py-0.5 rounded bg-primary-500/15 border border-primary-500/30 text-[10px] font-mono text-primary-300"
+                          >
+                            [{c.ref_id}]
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {message.role === 'assistant' && message.provider && (
+                      <div className="mt-1.5 text-[10px] font-mono text-gray-400 flex items-center gap-2">
+                        <span>{message.provider}</span>
+                        {message.degraded && (
+                          <span className="text-accent-yellow">(Degraded retrieval-only)</span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               ))}

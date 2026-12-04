@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Upload, FileVideo, PlayCircle, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { Card } from '../ui';
+import { fetchWithAuth } from '../../lib/api';
 import toast from 'react-hot-toast';
 
 export const VideoUpload: React.FC = () => {
@@ -27,13 +28,11 @@ export const VideoUpload: React.FC = () => {
     formData.append('file', file);
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/analyze-upload`, {
+      const data = await fetchWithAuth('/analyze-upload', {
         method: 'POST',
         body: formData,
       });
-      
-      const data = await response.json();
-      
+
       if (data.error) {
         throw new Error(data.error);
       }

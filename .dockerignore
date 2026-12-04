@@ -1,0 +1,20 @@
+# Protect secrets, runtime data, and build bloat from leaking into Docker layers
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+**/*.db
+**/*.sqlite*
+**/*.pt
+**/*.onnx
+**/*.engine
+backend/events/
+backend/uploads/
+backend/avatars/
+backend/tests/
+frontend/node_modules/
+frontend/dist/
+**/__pycache__/
+**/.pytest_cache/
+*.log

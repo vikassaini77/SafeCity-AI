@@ -1,6 +1,7 @@
 import cv2
 import os
 import datetime
+from pathlib import Path
 
 def save_frame(frame, event_type):
     # 1. Create the folder if it doesn't exist
@@ -45,3 +46,14 @@ def save_video_clip(frames, event_type, fps=30.0):
     out.release()
     print(f"🎥 Saved video clip: {path}")
     return filename
+
+
+def resolve_event_snapshot(snapshot_path: str, events_dir: str = "events") -> Path:
+    """Resolve a snapshot path safely inside the events directory."""
+    events_root = Path(events_dir).resolve()
+    rel = snapshot_path.lstrip("/\\")
+    if rel.startswith("events/") or rel.startswith("events\\"):
+        rel = rel[len("events/"):]
+    candidate = (events_root / rel).resolve()
+    candidate.relative_to(events_root)
+    return candidate

@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bell, Check, X, AlertTriangle, Eye, ChevronRight } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { cn, formatDistanceToNow, getSeverityColor } from '../../lib/utils';
-import { Badge } from '../ui';
+import { downloadWithAuth, resolveSignedMediaUrl } from '../../lib/api';
+import { Badge, ProtectedImage } from '../ui';
 import type { Alert, AlertSeverity } from '../../types';
 
 interface AlertFeedProps {
@@ -164,40 +166,7 @@ export function AlertDetailPanel({
         </div>
 
         {/* Snapshot / Video */}
-        <div className="relative aspect-video rounded-lg overflow-hidden border border-gray-700 mb-6 bg-black">
-          {alert.video_clip_url ? (
-            <video
-              src={alert.video_clip_url}
-              controls
-              autoPlay
-              loop
-              className="w-full h-full object-contain"
-            />
-          ) : (
-            <img
-              src={alert.frame_snapshot_url}
-              alt="Alert frame"
-              className="w-full h-full object-cover"
-            />
-          )}
-          {/* Bounding boxes overlay */}
-          {alert.bounding_boxes.map((box, i) => (
-            <div
-              key={i}
-              className="absolute border-2 border-primary-500 bg-primary-500/20"
-              style={{
-                left: `${box.x * 100}%`,
-                top: `${box.y * 100}%`,
-                width: `${box.width * 100}%`,
-                height: `${box.height * 100}%`,
-              }}
-            >
-              <span className="absolute -top-5 left-0 px-1.5 py-0.5 bg-primary-500 text-secondary-900 text-[10px] font-mono font-bold rounded">
-                {box.label} {(box.confidence * 100).toFixed(0)}%
-              </span>
-            </div>
-          ))}
-        </div>
+        <AlertMediaPreview snapshotUrl={alert.frame_snapshot_url} videoUrl={alert.video_clip_url} boundingBoxes={alert.bounding_boxes} />
 
         {/* Details */}
         <div className="space-y-4">
@@ -239,6 +208,34 @@ export function AlertDetailPanel({
             <div>
               <p className="text-xs text-gray-500 mb-1">Acknowledged By</p>
               <p className="text-white text-sm">{alert.acknowledged_by}</p>
+            </div>
+          )}
+
+          {alert.intelligence && (
+            <div className="p-3 rounded-lg bg-secondary-900/70 border border-primary-500/20 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-primary-400">
+                  AI Incident Intelligence
+                </span>
+                <Badge variant={alert.intelligence.status === 'completed' ? 'success' : 'warning'} size="sm">
+                  {alert.intelligence.status}
+                </Badge>
+              </div>
+              {alert.intelligence.analysis?.incident_summary && (
+                <p className="text-xs text-gray-200 leading-relaxed">
+                  {alert.intelligence.analysis.incident_summary}
+                </p>
+              )}
+              {alert.intelligence.provider && (
+                <p className="text-[10px] text-gray-500 font-mono">
+                  Provider: {alert.intelligence.provider} ({alert.intelligence.model || 'default'})
+                </p>
+              )}
+              {alert.intelligence.error_message && (
+                <p className="text-[11px] text-accent-yellow">
+                  {alert.intelligence.error_message}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -285,8 +282,93 @@ export function AlertDetailPanel({
               False Positive
             </button>
           </div>
+          {alert.event_id != null && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await downloadWithAuth(
+                    `/api/incidents/${alert.event_id}/report.pdf`,
+                    `incident_${alert.event_id}_report.pdf`
+                  );
+                } catch (err: any) {
+                  toast.error(err?.message || 'Failed to download PDF report');
+                }
+              }}
+              className="block text-center w-full py-2 bg-primary-500/10 text-primary-400 border border-primary-500/30 rounded-lg text-xs font-medium hover:bg-primary-500/20 transition-colors"
+            >
+              Download PDF Investigation Report
+            </button>
+          )}
         </div>
       </div>
     </motion.div>
+  );
+}
+
+function AlertMediaPreview({
+  snapshotUrl,
+  videoUrl,
+  boundingBoxes,
+}: {
+  snapshotUrl: string;
+  videoUrl?: string;
+  boundingBoxes: Alert['bounding_boxes'];
+}) {
+  const [signedVideo, setSignedVideo] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!videoUrl) {
+      setSignedVideo(null);
+      return;
+    }
+    resolveSignedMediaUrl(videoUrl).then((url) => {
+      if (active) setSignedVideo(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [videoUrl]);
+
+  return (
+    <div className="relative aspect-video rounded-lg overflow-hidden border border-gray-700 mb-6 bg-black">
+      {signedVideo ? (
+        <video
+          src={signedVideo}
+          controls
+          autoPlay
+          loop
+          className="w-full h-full object-contain"
+        />
+      ) : (
+        <ProtectedImage
+          srcPath={snapshotUrl}
+          alt="Alert frame"
+          className="w-full h-full object-cover"
+          fallback={
+            <div className="w-full h-full flex items-center justify-center text-xs text-gray-500">
+              Snapshot unavailable
+            </div>
+          }
+        />
+      )}
+      {boundingBoxes.map((box, i) => (
+        <div
+          key={i}
+          className="absolute border-2 border-primary-500 bg-primary-500/20"
+          style={{
+            left: `${box.x * 100}%`,
+            top: `${box.y * 100}%`,
+            width: `${box.width * 100}%`,
+            height: `${box.height * 100}%`,
+          }}
+        >
+          <span className="absolute -top-5 left-0 px-1.5 py-0.5 bg-primary-500 text-secondary-900 text-[10px] font-mono font-bold rounded">
+            {box.label} {(box.confidence * 100).toFixed(0)}%
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }

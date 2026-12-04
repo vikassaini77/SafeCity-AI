@@ -1,387 +1,227 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useState } from 'react';
 import {
   FileText,
-  Plus,
   Download,
-  Trash2,
-  Eye,
-  Calendar,
-  Clock,
-  CheckCircle,
-  Loader2,
-  AlertCircle,
+  Sparkles,
+  Database,
+  CheckCircle2,
+  ShieldAlert,
 } from 'lucide-react';
-import { Card, Button, Badge, Modal, Input } from '../components/ui';
-import { useAppStore } from '../store';
-import { mockReports } from '../data/mockData';
-import { formatDateTime, formatDate } from '../lib/utils';
-import type { Report, ReportType } from '../types';
+import toast from 'react-hot-toast';
+import { Card, Button, Badge, Modal } from '../components/ui';
+import { downloadWithAuth, fetchWithAuth } from '../lib/api';
+import { useAuthStore } from '../store';
+
+interface IncidentItem {
+  id: number;
+  type: string;
+  camera_id: string;
+  site_name: string;
+  severity: string;
+  lifecycle_status: string;
+  timestamp: string;
+  intelligence?: {
+    analysis?: {
+      incident_summary?: string;
+    };
+  } | null;
+}
 
 export default function ReportsPage() {
-  const { reports, setReports } = useAppStore();
-  const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
-  const [viewingReport, setViewingReport] = useState<Report | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const { activeOrgId } = useAuthStore();
+  const [incidents, setIncidents] = useState<IncidentItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [briefText, setBriefText] = useState('');
+  const [generatingBrief, setGeneratingBrief] = useState(false);
 
-  const allReports = reports.length > 0 ? reports : mockReports;
-
-  const statusIcon = (status: Report['status']) => {
-    switch (status) {
-      case 'completed':
-        return <CheckCircle className="w-4 h-4 text-accent-green" />;
-      case 'generating':
-        return <Loader2 className="w-4 h-4 text-accent-yellow animate-spin" />;
-      case 'failed':
-        return <AlertCircle className="w-4 h-4 text-accent-red" />;
-      default:
-        return <Clock className="w-4 h-4 text-gray-500" />;
+  const loadIncidents = async () => {
+    setLoading(true);
+    try {
+      const data = await fetchWithAuth('/api/incidents?limit=50');
+      setIncidents(data.incidents || []);
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to load incident reports');
+    } finally {
+      setLoading(false);
     }
   };
 
-  const typeBadgeVariant = (type: ReportType): 'info' | 'warning' | 'success' => {
-    switch (type) {
-      case 'summary':
-        return 'info';
-      case 'detailed':
-        return 'warning';
-      case 'executive':
-        return 'success';
-      default:
-        return 'info';
+  useEffect(() => {
+    loadIncidents();
+  }, [activeOrgId]);
+
+  const handleDownloadPdf = async (eventId: number) => {
+    try {
+      await downloadWithAuth(`/api/incidents/${eventId}/report.pdf`, `incident_${eventId}_report.pdf`);
+      toast.success(`Downloaded incident #${eventId} PDF report`);
+    } catch (err: any) {
+      toast.error(err?.message || 'PDF download failed');
     }
   };
+
+  const handleDownloadCsv = async () => {
+    try {
+      await downloadWithAuth('/api/incidents/export/csv', 'safecity_incidents.csv');
+      toast.success('Exported CSV report');
+    } catch (err: any) {
+      toast.error(err?.message || 'CSV export failed');
+    }
+  };
+
+  const handleExportFeedbackDataset = async () => {
+    try {
+      const data = await fetchWithAuth('/api/incidents/export/feedback-dataset');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'safecity_verified_feedback_dataset.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${data.count ?? 0} human-verified training records`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Feedback export requires manager or analyst role');
+    }
+  };
+
+  const handleGenerateExecutiveBrief = async () => {
+    setGeneratingBrief(true);
+    setBriefOpen(true);
+    setBriefText('Generating grounded safety report from stored incident records...');
+    try {
+      const res = await fetchWithAuth('/ask', {
+        method: 'POST',
+        body: JSON.stringify({
+          query:
+            'Generate an executive workplace safety report summarizing recent incidents, severity breakdown, site trends, and recommended corrective actions with exact [EVT-*] citations.',
+        }),
+      });
+      setBriefText(res.response || 'No summary returned.');
+    } catch (err: any) {
+      setBriefText(`Unable to generate executive brief: ${err?.message || 'error'}`);
+    } finally {
+      setGeneratingBrief(false);
+    }
+  };
+
+  const confirmedCount = incidents.filter((i) => i.lifecycle_status === 'confirmed' || i.lifecycle_status === 'resolved').length;
+  const criticalCount = incidents.filter((i) => i.severity === 'critical').length;
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-heading font-bold text-white">Incident Reports</h1>
+          <h1 className="text-2xl font-heading font-bold text-white">Safety Reports & Compliance Exports</h1>
           <p className="text-gray-400 text-sm mt-1">
-            Generate and manage security reports
+            Download PDF incident dossiers, CSV audit exports, and human-verified ML evaluation datasets
           </p>
         </div>
 
-        <Button onClick={() => setIsGenerateModalOpen(true)}>
-          <Plus className="w-4 h-4" />
-          Generate Report
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={handleDownloadCsv}>
+            <Download className="w-4 h-4 mr-1.5" /> Export CSV
+          </Button>
+          <Button variant="secondary" onClick={handleExportFeedbackDataset}>
+            <Database className="w-4 h-4 mr-1.5" /> Verified ML Dataset
+          </Button>
+          <Button onClick={handleGenerateExecutiveBrief} isLoading={generatingBrief}>
+            <Sparkles className="w-4 h-4 mr-1.5" /> AI Safety Brief
+          </Button>
+        </div>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-4 gap-4">
-        <Card padding="sm">
-          <div className="text-center">
-            <p className="text-2xl font-heading font-bold text-white">{allReports.length}</p>
-            <p className="text-xs text-gray-500">Total Reports</p>
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card padding="sm" className="p-4 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-400">Available Incident Dossiers</p>
+            <p className="text-2xl font-heading font-bold text-white mt-1">{incidents.length}</p>
           </div>
+          <FileText className="w-6 h-6 text-primary-500" />
         </Card>
-        <Card padding="sm">
-          <div className="text-center">
-            <p className="text-2xl font-heading font-bold text-accent-green">
-              {allReports.filter((r) => r.status === 'completed').length}
-            </p>
-            <p className="text-xs text-gray-500">Completed</p>
+        <Card padding="sm" className="p-4 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-400">Confirmed / Resolved</p>
+            <p className="text-2xl font-heading font-bold text-accent-green mt-1">{confirmedCount}</p>
           </div>
+          <CheckCircle2 className="w-6 h-6 text-accent-green" />
         </Card>
-        <Card padding="sm">
-          <div className="text-center">
-            <p className="text-2xl font-heading font-bold text-accent-yellow">
-              {allReports.filter((r) => r.status === 'generating').length}
-            </p>
-            <p className="text-xs text-gray-500">Generating</p>
+        <Card padding="sm" className="p-4 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-400">Critical Incidents</p>
+            <p className="text-2xl font-heading font-bold text-accent-red mt-1">{criticalCount}</p>
           </div>
-        </Card>
-        <Card padding="sm">
-          <div className="text-center">
-            <p className="text-2xl font-heading font-bold text-gray-400">
-              {allReports.filter((r) => r.type === 'executive').length}
-            </p>
-            <p className="text-xs text-gray-500">Executive</p>
-          </div>
+          <ShieldAlert className="w-6 h-6 text-accent-red" />
         </Card>
       </div>
 
       {/* Reports List */}
-      <div className="space-y-3">
-        {allReports.map((report) => (
-          <motion.div
-            key={report.id}
-            layout
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <Card className="flex flex-col md:flex-row items-start md:items-center gap-4 p-4">
-              {/* Icon */}
-              <div className="w-12 h-12 rounded-lg bg-primary-500/20 flex items-center justify-center">
-                <FileText className="w-6 h-6 text-primary-500" />
-              </div>
-
-              {/* Content */}
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <h3 className="text-white font-medium">{report.title}</h3>
-                  {statusIcon(report.status)}
+      <Card>
+        <h2 className="text-lg font-semibold text-white mb-4">Per-Incident PDF Investigation Reports</h2>
+        <div className="space-y-3">
+          {incidents.map((ev) => (
+            <div
+              key={ev.id}
+              className="p-4 rounded-xl bg-secondary-900/50 border border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs text-primary-400">EVT-{ev.id}</span>
+                  <span className="text-sm font-semibold text-white">{ev.type}</span>
+                  <Badge variant={ev.severity === 'critical' ? 'error' : ev.severity === 'high' ? 'warning' : 'info'} size="sm">
+                    {ev.severity.toUpperCase()}
+                  </Badge>
+                  <Badge variant="default" size="sm">
+                    {ev.lifecycle_status}
+                  </Badge>
                 </div>
-                <div className="flex items-center gap-4 text-sm text-gray-500">
-                  <span className="flex items-center gap-1">
-                    <Calendar className="w-3 h-3" />
-                    {formatDate(report.date_from)} - {formatDate(report.date_to)}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    {formatDateTime(report.created_at)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Badges */}
-              <div className="flex items-center gap-2">
-                <Badge variant={typeBadgeVariant(report.type)} size="sm">
-                  {report.type}
-                </Badge>
-                <Badge variant={report.status === 'completed' ? 'success' : report.status === 'generating' ? 'warning' : 'error'} size="sm">
-                  {report.status}
-                </Badge>
-              </div>
-
-              {/* Actions */}
-              <div className="flex items-center gap-2">
-                {report.status === 'completed' && (
-                  <>
-                    <Button size="sm" variant="ghost" onClick={() => setViewingReport(report)}>
-                      <Eye className="w-4 h-4" />
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => {
-                      const content = `Report: ${report.title}\nDate: ${formatDate(report.date_from)} - ${formatDate(report.date_to)}\n\nSummary:\n${report.content.summary || ''}\n\nStats:\nTotal Alerts: ${report.content.total_alerts}\nLow: ${report.content.alerts_by_severity.low}\nMedium: ${report.content.alerts_by_severity.medium}\nHigh/Critical: ${report.content.alerts_by_severity.high + report.content.alerts_by_severity.critical}`;
-                      const blob = new Blob([content], { type: 'text/plain' });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `${report.title.replace(/\s+/g, '_')}.txt`;
-                      document.body.appendChild(a);
-                      a.click();
-                      document.body.removeChild(a);
-                      URL.revokeObjectURL(url);
-                    }}>
-                      <Download className="w-4 h-4" />
-                    </Button>
-                  </>
+                <p className="text-xs text-gray-400">
+                  {ev.site_name} • {ev.camera_id} • {ev.timestamp}
+                </p>
+                {ev.intelligence?.analysis?.incident_summary && (
+                  <p className="text-xs text-gray-300 line-clamp-2">
+                    {ev.intelligence.analysis.incident_summary}
+                  </p>
                 )}
-                <Button size="sm" variant="ghost" onClick={() => setDeleteConfirm(report.id)}>
-                  <Trash2 className="w-4 h-4 text-accent-red" />
-                </Button>
               </div>
-            </Card>
-          </motion.div>
-        ))}
-      </div>
 
-      {/* Empty State */}
-      {allReports.length === 0 && (
-        <Card className="text-center py-12">
-          <FileText className="w-12 h-12 text-gray-600 mx-auto mb-4" />
-          <p className="text-gray-400">No reports generated yet</p>
-          <Button className="mt-4" onClick={() => setIsGenerateModalOpen(true)}>
-            Generate Your First Report
-          </Button>
-        </Card>
-      )}
+              <Button size="sm" variant="secondary" onClick={() => handleDownloadPdf(ev.id)}>
+                <Download className="w-4 h-4 mr-1.5" /> PDF Dossier
+              </Button>
+            </div>
+          ))}
 
-      {/* Generate Modal */}
+          {!loading && incidents.length === 0 && (
+            <p className="text-sm text-gray-500 py-6 text-center">
+              No incident reports generated yet for this organization.
+            </p>
+          )}
+        </div>
+      </Card>
+
       <Modal
-        isOpen={isGenerateModalOpen}
-        onClose={() => setIsGenerateModalOpen(false)}
-        title="Generate New Report"
+        isOpen={briefOpen}
+        onClose={() => setBriefOpen(false)}
+        title="Executive Safety Report (Grounded in Tenant Records)"
         size="lg"
       >
-        <ReportGenerator
-          onClose={() => setIsGenerateModalOpen(false)}
-          onGenerate={(report) => {
-            setReports([report, ...allReports]);
-            setIsGenerateModalOpen(false);
-          }}
-        />
-      </Modal>
-
-      {/* View Report Modal */}
-      <Modal
-        isOpen={!!viewingReport}
-        onClose={() => setViewingReport(null)}
-        title="Report Preview"
-        size="xl"
-      >
-        {viewingReport && (
-          <ReportPreview report={viewingReport} onClose={() => setViewingReport(null)} />
-        )}
-      </Modal>
-
-      {/* Delete Confirmation */}
-      <Modal
-        isOpen={!!deleteConfirm}
-        onClose={() => setDeleteConfirm(null)}
-        title="Delete Report"
-        size="sm"
-      >
-        <p className="text-gray-300 mb-6">
-          Are you sure you want to delete this report? This action cannot be undone.
-        </p>
-        <div className="flex justify-end gap-3">
-          <Button variant="ghost" onClick={() => setDeleteConfirm(null)}>
-            Cancel
-          </Button>
-          <Button
-            variant="danger"
-            onClick={() => {
-              if (deleteConfirm) {
-                setReports(allReports.filter((r) => r.id !== deleteConfirm));
-                setDeleteConfirm(null);
-              }
-            }}
-          >
-            Delete
-          </Button>
+        <div className="space-y-4">
+          <p className="text-xs text-gray-400">
+            Generated from tenant-isolated incident logs and Endee vector search. Requires human sign-off.
+          </p>
+          <div className="p-4 rounded-lg bg-secondary-900 border border-gray-800 text-sm text-gray-200 whitespace-pre-line max-h-96 overflow-y-auto">
+            {briefText}
+          </div>
+          <div className="flex justify-end">
+            <Button variant="ghost" onClick={() => setBriefOpen(false)}>
+              Close
+            </Button>
+          </div>
         </div>
       </Modal>
-    </div>
-  );
-}
-
-// Report Generator Component
-function ReportGenerator({
-  onClose,
-  onGenerate,
-}: {
-  onClose: () => void;
-  onGenerate: (report: Report) => void;
-}) {
-  const [title, setTitle] = useState('');
-  const [type, setType] = useState<ReportType>('summary');
-  const [dateFrom, setDateFrom] = useState(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
-  const [dateTo, setDateTo] = useState(new Date().toISOString().split('T')[0]);
-  const [isGenerating, setIsGenerating] = useState(false);
-
-  const handleGenerate = async () => {
-    setIsGenerating(true);
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-
-    const report: Report = {
-      id: `report-${Date.now()}`,
-      title: title || `${type.charAt(0).toUpperCase() + type.slice(1)} Report - ${dateFrom}`,
-      type,
-      date_from: dateFrom,
-      date_to: dateTo,
-      camera_ids: [],
-      content: {
-        total_alerts: 45,
-        alerts_by_severity: { low: 20, medium: 15, high: 8, critical: 2 },
-        alerts_by_camera: [],
-        timeline: [],
-      },
-      status: 'generating',
-      created_by: 'Alex Johnson',
-      created_at: new Date().toISOString(),
-    };
-
-    onGenerate(report);
-  };
-
-  return (
-    <div className="space-y-4">
-      <Input label="Report Title" value={title} onChange={(e) => setTitle(e.target.value)} />
-
-      <div>
-        <label className="block text-sm font-medium text-gray-300 mb-1.5">Report Type</label>
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value as ReportType)}
-          className="w-full px-4 py-3 bg-secondary-900/80 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-primary-500/50"
-        >
-          <option value="summary">Summary</option>
-          <option value="detailed">Detailed</option>
-          <option value="executive">Executive</option>
-        </select>
-      </div>
-
-      <div className="grid grid-cols-2 gap-4">
-        <Input label="From Date" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-        <Input label="To Date" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-      </div>
-
-      <div className="flex justify-end gap-3 pt-4">
-        <Button variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button onClick={handleGenerate} isLoading={isGenerating}>
-          Generate Report
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-// Report Preview Component
-function ReportPreview({ report, onClose }: { report: Report; onClose: () => void }) {
-  return (
-    <div className="space-y-6 flex flex-col h-full">
-      {/* Report Header */}
-      <div className="border-b border-gray-800 pb-4">
-        <h2 className="text-xl font-heading font-bold text-white">{report.title}</h2>
-        <p className="text-sm text-gray-400 mt-1">
-          {formatDate(report.date_from)} - {formatDate(report.date_to)}
-        </p>
-      </div>
-
-      {/* Summary */}
-      {report.content.summary && (
-        <div>
-          <h3 className="text-lg font-semibold text-white mb-2">Summary</h3>
-          <p className="text-gray-300">{report.content.summary}</p>
-        </div>
-      )}
-
-      {/* Stats */}
-      <div className="grid grid-cols-4 gap-4">
-        <div className="p-4 bg-secondary-900/50 rounded-lg">
-          <p className="text-2xl font-heading font-bold text-white">{report.content.total_alerts}</p>
-          <p className="text-sm text-gray-500">Total Alerts</p>
-        </div>
-        <div className="p-4 bg-severity-low/20 rounded-lg">
-          <p className="text-2xl font-heading font-bold text-severity-low">{report.content.alerts_by_severity.low}</p>
-          <p className="text-sm text-gray-500">Low</p>
-        </div>
-        <div className="p-4 bg-severity-medium/20 rounded-lg">
-          <p className="text-2xl font-heading font-bold text-severity-medium">{report.content.alerts_by_severity.medium}</p>
-          <p className="text-sm text-gray-500">Medium</p>
-        </div>
-        <div className="p-4 bg-severity-high/20 rounded-lg">
-          <p className="text-2xl font-heading font-bold text-severity-high">{report.content.alerts_by_severity.high + report.content.alerts_by_severity.critical}</p>
-          <p className="text-sm text-gray-500">High/Critical</p>
-        </div>
-      </div>
-
-      {/* Actions */}
-      <div className="flex justify-end gap-3 pt-4 mt-4 border-t border-gray-800 shrink-0">
-        <Button variant="secondary" onClick={onClose}>
-          Close
-        </Button>
-        <Button onClick={() => {
-          const content = `Report: ${report.title}\nDate: ${formatDate(report.date_from)} - ${formatDate(report.date_to)}\n\nSummary:\n${report.content.summary || ''}\n\nStats:\nTotal Alerts: ${report.content.total_alerts}\nLow: ${report.content.alerts_by_severity.low}\nMedium: ${report.content.alerts_by_severity.medium}\nHigh/Critical: ${report.content.alerts_by_severity.high + report.content.alerts_by_severity.critical}`;
-          const blob = new Blob([content], { type: 'text/plain' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `${report.title.replace(/\s+/g, '_')}.txt`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-        }}>
-          <Download className="w-4 h-4" />
-          Download Report
-        </Button>
-      </div>
     </div>
   );
 }

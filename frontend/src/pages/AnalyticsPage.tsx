@@ -1,21 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useState } from 'react';
 import {
-  Calendar,
   Download,
-  TrendingUp,
-  TrendingDown,
   Camera,
   AlertTriangle,
-  Clock,
-  Activity,
+  CheckCircle2,
+  Cpu,
+  DollarSign,
+  ShieldCheck,
+  Building2,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { Card, Button, Badge } from '../components/ui';
-import { useAppStore } from '../store';
-import { mockAlerts, mockCameras, generateAnalyticsData } from '../data/mockData';
+import { downloadWithAuth, fetchWithAuth } from '../lib/api';
+import { useAuthStore } from '../store';
 import {
-  LineChart,
-  Line,
   AreaChart,
   Area,
   BarChart,
@@ -28,350 +26,349 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  Legend,
-  RadarChart,
-  PolarGrid,
-  PolarAngleAxis,
-  PolarRadiusAxis,
-  Radar,
 } from 'recharts';
 
-type DateRange = 'today' | '7d' | '30d' | 'custom';
+type DateRange = '1d' | '7d' | '30d';
+
+interface AnalyticsSummary {
+  total_incidents: number;
+  all_time_incidents: number;
+  active_cameras: number;
+  total_cameras: number;
+  enabled_rules: number;
+  resolved_incidents: number;
+  false_positives: number;
+  by_severity: Record<string, number>;
+  by_event_type: Record<string, number>;
+  by_lifecycle: Record<string, number>;
+  by_camera: Record<string, number>;
+  facility_comparison: {
+    site_name: string;
+    total_incidents: number;
+    critical: number;
+    resolved: number;
+    false_positive: number;
+  }[];
+  daily_trend: { date: string; count: number }[];
+}
+
+interface AiUsageSummary {
+  total_requests: number;
+  cache_hits: number;
+  cache_hit_rate: number;
+  total_tokens: number;
+  estimated_cost_usd: number;
+  circuits?: Record<string, { state: string; consecutive_failures: number }>;
+}
 
 export default function AnalyticsPage() {
-  const { cameras } = useAppStore();
+  const { activeOrgId } = useAuthStore();
   const [dateRange, setDateRange] = useState<DateRange>('7d');
-  
-  const getDays = (range: DateRange) => range === 'today' ? 1 : range === '7d' ? 7 : 30;
+  const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
+  const [usage, setUsage] = useState<AiUsageSummary | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const [analyticsData, setAnalyticsData] = useState(() => generateAnalyticsData(getDays('7d')));
+  const days = dateRange === '1d' ? 1 : dateRange === '7d' ? 7 : 30;
+
+  const loadAnalytics = async () => {
+    setLoading(true);
+    try {
+      const [aRes, uRes] = await Promise.all([
+        fetchWithAuth(`/api/analytics/summary?days=${days}`),
+        fetchWithAuth(`/api/intelligence/usage?days=${days}`),
+      ]);
+      setSummary(aRes);
+      setUsage(uRes);
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to load analytics');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const days = getDays(dateRange);
-    // Refresh analytics data immediately when dateRange changes
-    setAnalyticsData(generateAnalyticsData(days));
-    
-    const interval = setInterval(() => {
-      setAnalyticsData(generateAnalyticsData(days));
-    }, 30000);
-    return () => clearInterval(interval);
-  }, [dateRange]);
+    loadAnalytics();
+  }, [days, activeOrgId]);
 
-  const severities = analyticsData.by_severity.map(s => ({
-    name: s.severity.charAt(0).toUpperCase() + s.severity.slice(1),
-    value: s.count,
-    color: s.severity === 'critical' ? '#FF3B3B' : s.severity === 'high' ? '#FF6B35' : s.severity === 'medium' ? '#FFB800' : '#00FF88'
+  const severities = Object.entries(summary?.by_severity || {}).map(([sev, count]) => ({
+    name: sev.toUpperCase(),
+    value: count,
+    color:
+      sev === 'critical'
+        ? '#FF3B3B'
+        : sev === 'high'
+        ? '#FF6B35'
+        : sev === 'medium'
+        ? '#FFB800'
+        : '#00FF88',
   }));
 
-  const COLORS = ['#00F2FF', '#00FF88', '#FFB800', '#FF6B35', '#FF3B3B'];
+  const eventTypes = Object.entries(summary?.by_event_type || {})
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
 
-  const hours = analyticsData.hourly_heatmap;
-
-  const weekData = analyticsData.timeline.map((t) => ({
-    day: new Date(t.timestamp).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
-    alerts: t.count,
-    resolved: Math.floor(t.count * (0.8 + Math.random() * 0.15)),
+  const trendData = (summary?.daily_trend || []).map((d) => ({
+    day: d.date,
+    incidents: d.count,
   }));
 
-  const handleExport = () => {
-    const csvContent = "data:text/csv;charset=utf-8," 
-      + "Date,Total Alerts,Resolved\n"
-      + weekData.map(row => `"${row.day}",${row.alerts},${row.resolved}`).join("\n");
-      
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `safecity_analytics_${dateRange}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleExportCsv = async () => {
+    try {
+      await downloadWithAuth('/api/incidents/export/csv', `safecity_incidents_${dateRange}.csv`);
+      toast.success('Incident CSV exported');
+    } catch (err: any) {
+      toast.error(err?.message || 'CSV export failed');
+    }
   };
+
+  const resolutionRate =
+    summary && summary.total_incidents > 0
+      ? Math.round((summary.resolved_incidents / summary.total_incidents) * 100)
+      : 0;
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-heading font-bold text-white">Analytics</h1>
+          <h1 className="text-2xl font-heading font-bold text-white">Operational & AI Analytics</h1>
           <p className="text-gray-400 text-sm mt-1">
-            Gain insights from your surveillance data
+            Real-time SQL incident telemetry, facility comparisons, and Nemotron usage ledger
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Date Range Selector */}
-          <div className="flex items-center gap-1 bg-secondary-900/50 rounded-lg p-1">
-            {(['today', '7d', '30d'] as DateRange[]).map((range) => (
+          <div className="flex bg-surface border border-gray-800 rounded-lg p-1">
+            {(['1d', '7d', '30d'] as DateRange[]).map((range) => (
               <button
                 key={range}
                 onClick={() => setDateRange(range)}
-                className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   dateRange === range
-                    ? 'bg-primary-500/20 text-primary-500'
+                    ? 'bg-primary-500 text-secondary-900'
                     : 'text-gray-400 hover:text-white'
                 }`}
               >
-                {range === 'today' ? 'Today' : range === '7d' ? '7 Days' : '30 Days'}
+                {range === '1d' ? '24h' : range === '7d' ? '7 Days' : '30 Days'}
               </button>
             ))}
           </div>
 
-          <Button variant="secondary" size="sm" onClick={handleExport}>
-            <Download className="w-4 h-4" />
-            Export Report
+          <Button variant="secondary" size="sm" onClick={handleExportCsv}>
+            <Download className="w-4 h-4 mr-1" />
+            Export CSV
           </Button>
         </div>
       </div>
 
-      {/* Overview Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card className="relative overflow-hidden">
-          <div className="absolute -top-10 -right-10 w-40 h-40 bg-primary-500/5 rounded-full blur-3xl" />
-          <div className="relative">
-            <p className="text-sm text-gray-400">Total Alerts</p>
-            <p className="text-3xl font-heading font-bold text-white mt-1">{analyticsData.overview.total_alerts}</p>
-            <div className="flex items-center gap-1 mt-2 text-xs text-accent-green">
-              <TrendingUp className="w-3 h-3" />
-              <span>12% from last period</span>
+      {/* Primary KPI Row */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-gray-400 text-xs">Incidents ({dateRange})</p>
+              <p className="text-2xl font-heading font-bold text-white mt-1">
+                {loading ? '—' : summary?.total_incidents ?? 0}
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                All time: {summary?.all_time_incidents ?? 0}
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-accent-red/20 flex items-center justify-center">
+              <AlertTriangle className="w-5 h-5 text-accent-red" />
             </div>
           </div>
         </Card>
 
-        <Card className="relative overflow-hidden">
-          <div className="absolute -top-10 -right-10 w-40 h-40 bg-accent-green/5 rounded-full blur-3xl" />
-          <div className="relative">
-            <p className="text-sm text-gray-400">Active Cameras</p>
-            <p className="text-3xl font-heading font-bold text-white mt-1">{analyticsData.overview.total_cameras}</p>
-            <div className="flex items-center gap-1 mt-2 text-xs text-gray-400">
-              <Camera className="w-3 h-3" />
-              <span>{mockCameras.filter(c => c.status === 'online').length} online</span>
+        <Card>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-gray-400 text-xs">Resolved / Verified</p>
+              <p className="text-2xl font-heading font-bold text-accent-green mt-1">
+                {summary?.resolved_incidents ?? 0}
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                {resolutionRate}% resolved • {summary?.false_positives ?? 0} false positives
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-accent-green/20 flex items-center justify-center">
+              <CheckCircle2 className="w-5 h-5 text-accent-green" />
             </div>
           </div>
         </Card>
 
-        <Card className="relative overflow-hidden">
-          <div className="absolute -top-10 -right-10 w-40 h-40 bg-accent-yellow/5 rounded-full blur-3xl" />
-          <div className="relative">
-            <p className="text-sm text-gray-400">Avg Response Time</p>
-            <p className="text-3xl font-heading font-bold text-white mt-1">{analyticsData.overview.avg_response_time}s</p>
-            <div className="flex items-center gap-1 mt-2 text-xs text-accent-green">
-              <TrendingDown className="w-3 h-3" />
-              <span>15% faster</span>
+        <Card>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-gray-400 text-xs">Cameras & Active Rules</p>
+              <p className="text-2xl font-heading font-bold text-white mt-1">
+                {summary?.active_cameras ?? 0} / {summary?.total_cameras ?? 0}
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                {summary?.enabled_rules ?? 0} active safety rules
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-primary-500/20 flex items-center justify-center">
+              <Camera className="w-5 h-5 text-primary-500" />
             </div>
           </div>
         </Card>
 
-        <Card className="relative overflow-hidden">
-          <div className="absolute -top-10 -right-10 w-40 h-40 bg-accent-green/5 rounded-full blur-3xl" />
-          <div className="relative">
-            <p className="text-sm text-gray-400">System Uptime</p>
-            <p className="text-3xl font-heading font-bold text-white mt-1">{analyticsData.overview.uptime_percentage}%</p>
-            <div className="flex items-center gap-1 mt-2 text-xs text-accent-green">
-              <Activity className="w-3 h-3" />
-              <span>99.9% SLA target</span>
+        <Card>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-gray-400 text-xs">AI Usage & Cache</p>
+              <p className="text-2xl font-heading font-bold text-white mt-1">
+                {(usage?.total_tokens ?? 0).toLocaleString()} tok
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                Est. ${(usage?.estimated_cost_usd ?? 0).toFixed(4)} • {usage?.cache_hit_rate ?? 0}% cache
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-accent-yellow/20 flex items-center justify-center">
+              <DollarSign className="w-5 h-5 text-accent-yellow" />
             </div>
           </div>
         </Card>
       </div>
 
-      {/* Charts Row 1 */}
-      <div className="grid lg:grid-cols-2 gap-6">
-        {/* Alert Trend */}
-        <Card>
-          <h3 className="text-lg font-heading font-bold text-white mb-4">Alert Trend</h3>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={analyticsData.timeline}>
-                <defs>
-                  <linearGradient id="colorAlerts" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#00F2FF" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#00F2FF" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                <XAxis
-                  dataKey="timestamp"
-                  tickFormatter={(v) => new Date(v).toLocaleTimeString([], { hour: '2-digit' })}
-                  stroke="#6b7280"
-                  fontSize={12}
-                />
-                <YAxis stroke="#6b7280" fontSize={12} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#1a1a2e',
-                    border: '1px solid rgba(0, 242, 255, 0.2)',
-                    borderRadius: '8px',
-                  }}
-                  labelFormatter={(v) => new Date(v).toLocaleString()}
-                />
-                <Area type="monotone" dataKey="count" stroke="#00F2FF" fillOpacity={1} fill="url(#colorAlerts)" />
-              </AreaChart>
-            </ResponsiveContainer>
+      {/* Charts Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="lg:col-span-2">
+          <h3 className="text-base font-semibold text-white mb-4">Daily Incident Trend</h3>
+          <div className="h-72">
+            {trendData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trendData}>
+                  <defs>
+                    <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#00F2FF" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#00F2FF" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
+                  <XAxis dataKey="day" stroke="#64748B" fontSize={12} />
+                  <YAxis stroke="#64748B" fontSize={12} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0F172A',
+                      border: '1px solid #334155',
+                      borderRadius: '8px',
+                    }}
+                  />
+                  <Area type="monotone" dataKey="incidents" stroke="#00F2FF" fill="url(#trendGrad)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-sm text-gray-500">
+                No incidents recorded in this time window yet.
+              </div>
+            )}
           </div>
         </Card>
 
-        {/* Severity Distribution */}
         <Card>
-          <h3 className="text-lg font-heading font-bold text-white mb-4">Severity Distribution</h3>
-          <div className="h-64 flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={severities}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={90}
-                  paddingAngle={2}
-                  dataKey="value"
-                >
-                  {severities.map((entry, index) => (
-                    <Cell key={index} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#1a1a2e',
-                    border: '1px solid rgba(0, 242, 255, 0.2)',
-                    borderRadius: '8px',
-                  }}
-                />
-                <Legend
-                  formatter={(value) => <span className="text-gray-300">{value}</span>}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+          <h3 className="text-base font-semibold text-white mb-4">Severity Distribution</h3>
+          <div className="h-64">
+            {severities.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={severities} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80}>
+                    {severities.map((entry, idx) => (
+                      <Cell key={idx} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-sm text-gray-500">
+                No severity samples yet.
+              </div>
+            )}
           </div>
-          <div className="grid grid-cols-4 gap-2 mt-4">
-            {severities.map((s) => (
-              <div key={s.name} className="text-center">
-                <div className="text-2xl font-heading font-bold text-white">{s.value}</div>
-                <div className="text-xs text-gray-500">{s.name}</div>
+        </Card>
+      </div>
+
+      {/* Facility Comparison & Event Types */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+            <Building2 className="w-4 h-4 text-primary-500" /> Facility Incident Comparison
+          </h3>
+          <div className="space-y-3">
+            {(summary?.facility_comparison || []).map((site) => (
+              <div
+                key={site.site_name}
+                className="p-3 rounded-lg bg-secondary-900/60 border border-gray-800 flex items-center justify-between text-xs"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-white">{site.site_name}</p>
+                  <p className="text-gray-400">
+                    Resolved: {site.resolved} • False Positive: {site.false_positive}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="info">{site.total_incidents} total</Badge>
+                  {site.critical > 0 && <Badge variant="error">{site.critical} critical</Badge>}
+                </div>
               </div>
             ))}
+            {(summary?.facility_comparison || []).length === 0 && (
+              <p className="text-sm text-gray-500">No facility incidents in selected range.</p>
+            )}
+          </div>
+        </Card>
+
+        <Card>
+          <h3 className="text-base font-semibold text-white mb-4">Incidents by Event Type</h3>
+          <div className="h-64">
+            {eventTypes.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={eventTypes} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
+                  <XAxis type="number" stroke="#64748B" fontSize={12} allowDecimals={false} />
+                  <YAxis type="category" dataKey="type" stroke="#64748B" fontSize={11} width={130} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0F172A',
+                      border: '1px solid #334155',
+                      borderRadius: '8px',
+                    }}
+                  />
+                  <Bar dataKey="count" fill="#00F2FF" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-sm text-gray-500">
+                No event types recorded yet.
+              </div>
+            )}
           </div>
         </Card>
       </div>
 
-      {/* Charts Row 2 */}
-      <div className="grid lg:grid-cols-3 gap-6">
-        {/* Top Cameras */}
-        <Card>
-          <h3 className="text-lg font-heading font-bold text-white mb-4">Top Cameras by Alerts</h3>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analyticsData.by_camera} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                <XAxis type="number" stroke="#6b7280" fontSize={12} />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  width={120}
-                  tickFormatter={(v) => v.split(' - ')[0]}
-                  stroke="#6b7280"
-                  fontSize={10}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#1a1a2e',
-                    border: '1px solid rgba(0, 242, 255, 0.2)',
-                    borderRadius: '8px',
-                  }}
-                />
-                <Bar dataKey="count" fill="#00F2FF" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+      {/* Circuit Breaker Telemetry */}
+      {usage?.circuits && (
+        <Card className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-white flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-primary-500" /> AI Provider Circuit Breakers
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(usage.circuits).map(([prov, info]) => (
+                <Badge
+                  key={prov}
+                  variant={info.state === 'closed' ? 'success' : info.state === 'half_open' ? 'warning' : 'error'}
+                >
+                  <ShieldCheck className="w-3 h-3 mr-1" />
+                  {prov}: {info.state} (failures={info.consecutive_failures})
+                </Badge>
+              ))}
+            </div>
           </div>
         </Card>
-
-        {/* Hourly Heatmap */}
-        <Card>
-          <h3 className="text-lg font-heading font-bold text-white mb-4">Activity by Hour</h3>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={hours}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                <XAxis
-                  dataKey="hour"
-                  tickFormatter={(v) => `${v}:00`}
-                  stroke="#6b7280"
-                  fontSize={10}
-                />
-                <YAxis stroke="#6b7280" fontSize={12} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#1a1a2e',
-                    border: '1px solid rgba(0, 242, 255, 0.2)',
-                    borderRadius: '8px',
-                  }}
-                  labelFormatter={(v) => `${v}:00 - ${v}:59`}
-                />
-                <Bar dataKey="count" fill="#00F2FF" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        {/* Anomaly Types */}
-        <Card>
-          <h3 className="text-lg font-heading font-bold text-white mb-4">Anomaly Types</h3>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={analyticsData.by_type}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-                <XAxis dataKey="type" stroke="#6b7280" fontSize={8} angle={-45} textAnchor="end" height={80} />
-                <YAxis stroke="#6b7280" fontSize={12} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#1a1a2e',
-                    border: '1px solid rgba(0, 242, 255, 0.2)',
-                    borderRadius: '8px',
-                  }}
-                />
-                <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                  {analyticsData.by_type.map((_, index) => (
-                    <Cell key={index} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-      </div>
-
-      {/* Weekly Comparison */}
-      <Card>
-        <h3 className="text-lg font-heading font-bold text-white mb-4">Weekly Alert Resolution</h3>
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={weekData}>
-              <defs>
-                <linearGradient id="colorAlertsWeek" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#FF3B3B" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#FF3B3B" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="colorResolved" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#00FF88" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#00FF88" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.1)" />
-              <XAxis dataKey="day" stroke="#6b7280" fontSize={12} />
-              <YAxis stroke="#6b7280" fontSize={12} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#1a1a2e',
-                  border: '1px solid rgba(0, 242, 255, 0.2)',
-                  borderRadius: '8px',
-                }}
-              />
-              <Legend />
-              <Area type="monotone" dataKey="alerts" stroke="#FF3B3B" fillOpacity={1} fill="url(#colorAlertsWeek)" name="Total Alerts" />
-              <Area type="monotone" dataKey="resolved" stroke="#00FF88" fillOpacity={1} fill="url(#colorResolved)" name="Resolved" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </Card>
+      )}
     </div>
   );
 }

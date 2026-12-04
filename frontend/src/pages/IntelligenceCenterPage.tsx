@@ -132,22 +132,22 @@ export default function IntelligenceCenterPage() {
           >
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 font-mono text-sm mb-8">
               <Radio className="w-4 h-4 animate-pulse" />
-              <span>NATIONAL COMMAND & CONTROL CENTER</span>
+              <span>ILLUSTRATIVE SIMULATION SHOWCASE — SAMPLE TELEMETRY</span>
             </div>
             <h1 className="text-5xl md:text-7xl font-bold font-heading mb-6 leading-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-100 to-blue-400">
-              Transforming Surveillance Data Into <br className="hidden md:block"/> Public Safety Intelligence
+              Turn Existing Cameras Into <br className="hidden md:block"/> Intelligent Safety Systems
             </h1>
             <p className="text-xl text-gray-400 mb-12 max-w-3xl mx-auto">
-              Analyze incidents, monitor trends, identify high-risk regions, and enable faster emergency response through AI-powered intelligence.
+              Interactive simulation of multi-site telemetry. Sign in to the dashboard for live tenant-scoped cameras, incidents, and audit-backed analytics.
             </p>
 
             <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
               {[
-                { label: 'Incidents Analyzed', value: 1.3, suffix: 'M+' },
-                { label: 'Detection Accuracy', value: 97.8, suffix: '%' },
-                { label: 'Connected Cameras', value: 500, suffix: '+' },
-                { label: 'Monitoring', value: 24, suffix: '/7' },
-                { label: 'Faster Response', value: 72, suffix: '%' },
+                { label: 'Modular CV Plugins', value: 24, suffix: '' },
+                { label: 'RBAC Tenant Roles', value: 7, suffix: '' },
+                { label: 'Enterprise Starter Cameras', value: 4, suffix: '+' },
+                { label: 'Continuous Monitoring', value: 24, suffix: '/7' },
+                { label: 'Evidence Lifecycle Stages', value: 7, suffix: '' },
               ].map((stat, i) => (
                 <motion.div 
                   key={i}
